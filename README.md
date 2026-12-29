@@ -26,6 +26,7 @@ Tests: `npm test`. Lokaal met de echte Discogs: kopieer `.env.example` naar `.en
 
 - `api/index.js`: de Vercel-functie, met de code in `src/`
 - `public/`: de interface, zonder framework of buildstap
+- `public/shelf.js`: het 3D-schap, met CSS-transforms op gewoon horizontaal scrollen
 - `migrations/`: databaseschema
 - `scripts/mock-discogs.js`: de nagebootste Discogs voor demo en tests
 

@@ -30,7 +30,7 @@ function art(i) {
     `<path d="M0 ${30 + (i % 5) * 8}L100 ${70 - (i % 3) * 9}V100H0z" fill="${b}"/>`,
     [0, 1, 2, 3, 4].map((n) => `<rect x="${12 + n * 16}" y="${20 + ((n * i) % 5) * 7}" width="9" height="55" fill="${b}"/>`).join(""),
   ][i % 3];
-  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${a}"/>${shape}</svg>`)}`;
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><rect width="100" height="100" fill="${a}"/>${shape}</svg>`)}`;
 }
 
 const releases = DATA.split("\n").map((line, i) => {

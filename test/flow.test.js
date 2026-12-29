@@ -48,6 +48,7 @@ test("account, lokale collectie, koppelen, synchroniseren en gelijk houden", asy
   }
   await b.api("PUT", "releases/1020/note", { note: "=1+1" });
   await b.api("POST", "releases/1020/plays");
+  assert.equal((await b.api("GET", "plays")).plays[0].release_id, 1020);
 
   // Een ander kan niet bij deze platen.
   const other = browser();

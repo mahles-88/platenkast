@@ -1,3 +1,5 @@
+import { createShelf } from "./shelf.js";
+
 const $app = document.getElementById("app");
 const $record = document.getElementById("record");
 const $toast = document.getElementById("toast");
@@ -93,7 +95,7 @@ function cover(item, big) {
 let me = null;
 let items = [];
 let syncing = null;
-const filters = { q: "", format: "", genre: "", decade: "", sort: "added" };
+const filters = { q: "", format: "", genre: "", label: "", decade: "", sort: "added" };
 let lastSearch = { q: "", page: 1, pages: 0, results: null };
 let stopCamera = () => {};
 
@@ -172,6 +174,24 @@ const MESSAGES = {
   too_many: "Te veel pogingen. Probeer het over een kwartier opnieuw.",
 };
 
+/** Eigen abstracte hoezen voor het schap op de inlogpagina. */
+function welcomeShelf() {
+  const colors = [["#d03a0c", "#f6c9a8"], ["#19a7b8", "#f4efe2"], ["#e2a13a", "#5b1d4a"], ["#c02a62", "#f7b9c4"], ["#7a4a16", "#f2cf7a"], ["#1d4f93", "#f0c53b"], ["#1c1c1c", "#d9d9d9"], ["#2f7a55", "#f3d9b1"]];
+  const list = Array.from({ length: 24 }, (_, i) => {
+    const [a, b] = colors[(i * 3) % colors.length];
+    const art = [
+      `<circle cx="50" cy="52" r="${22 + (i % 4) * 5}" fill="${b}"/><circle cx="50" cy="52" r="${9 + (i % 3) * 3}" fill="${a}"/>`,
+      `<path d="M0 ${64 - (i % 4) * 8}Q50 ${20 + (i % 5) * 9} 100 60V100H0z" fill="${b}"/>`,
+      [0, 1, 2, 3, 4, 5].map((n) => `<path d="M${n * 18} 100L50 ${18 + (i % 3) * 8}L${n * 18 + 9} 100z" fill="${b}"/>`).join(""),
+      [0, 1, 2, 3].map((n) => `<circle cx="${50 + n * 6}" cy="${50 - n * 5}" r="${40 - n * 10}" fill="${n % 2 ? a : b}"/>`).join(""),
+    ][i % 4];
+    return { artist: "Platenkast", title: "", catno: `PK ${i + 1}`, cover: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><rect width="100" height="100" fill="${a}"/>${art}</svg>`)}` };
+  });
+  shelf = createShelf({ items: list, start: 4, label: "Voorbeeld van een schap met platen" });
+  setTimeout(() => shelf?.root.isConnected && !me && shelf.spinTo(11), 500);
+  return shelf.root;
+}
+
 function welcome() {
   let mode = "login";
   const error = h("p", { class: "error", role: "alert" });
@@ -218,7 +238,7 @@ function welcome() {
       "section",
       { class: "poster" },
       h("h1", {}, "Je platenkast, overal bij je"),
-      h("div", { class: "sleeve", "aria-hidden": "true" }, h("div", { class: "disc" }), h("div", { class: "front" }, "Platenkast")),
+      welcomeShelf(),
     ),
     h(
       "main",
@@ -253,6 +273,7 @@ const SORTS = {
   artist: ["Artiest", (a, b) => a.artist.replace(/^the /i, "").localeCompare(b.artist.replace(/^the /i, ""), "nl") || (a.year ?? 0) - (b.year ?? 0)],
   title: ["Titel", (a, b) => a.title.localeCompare(b.title, "nl")],
   year: ["Jaar", (a, b) => (a.year ?? 9999) - (b.year ?? 9999)],
+  catno: ["Catalogusnummer", (a, b) => (a.label ?? "").localeCompare(b.label ?? "", "nl") || (a.catno ?? "").localeCompare(b.catno ?? "", "nl", { numeric: true })],
   rating: ["Hoogste rating", (a, b) => b.rating - a.rating],
   dusty: ["Langst niet gedraaid", (a, b) => (a.last_played ?? 0) - (b.last_played ?? 0)],
 };
@@ -266,6 +287,7 @@ function filtered() {
         words.every((w) => text.includes(w)) &&
         (!filters.format || formatName(i) === filters.format) &&
         (!filters.genre || i.genres.includes(filters.genre)) &&
+        (!filters.label || i.label === filters.label) &&
         (!filters.decade || decade(i) === filters.decade)
       );
     })
@@ -280,12 +302,51 @@ function picker(key, label, options) {
   );
 }
 
+let view = localStorage.getItem("view") === "grid" ? "grid" : "shelf";
+let shelf = null;
+let shelfItem = null; // onthoudt waar je gebleven was
+
+function dropShelf() {
+  shelf?.destroy();
+  shelf = null;
+}
+
 function drawCrate() {
   const crate = document.getElementById("crate");
   if (!crate) return;
+  dropShelf();
   const list = filtered();
-  crate.replaceChildren(...list.map(tile));
   document.getElementById("nothing").hidden = list.length > 0;
+  if (!list.length) return crate.replaceChildren();
+  if (view === "grid") return crate.replaceChildren(h("ul", { class: "crate" }, list.map(tile)));
+
+  const caption = h("div", { class: "caption", "aria-live": "polite" });
+  shelf = createShelf({
+    items: list,
+    label: "Je platen op een schap",
+    start: Math.max(0, list.findIndex((i) => i.id === shelfItem)),
+    onOpen: openRecord,
+    onCenter: (item, n) => {
+      shelfItem = item.id;
+      caption.replaceChildren(
+        h("button", { type: "button", class: "link open", onclick: () => openRecord(item) }, item.title),
+        h("p", {}, [item.artist, item.year].filter(Boolean).join(", ")),
+        h("div", { class: "mini", role: "img", "aria-label": item.rating ? `${item.rating} van 5 sterren` : "Nog geen rating" }, [1, 2, 3, 4, 5].map((k) => star(k <= item.rating))),
+        h("p", { class: "soft" }, `${n + 1} van ${list.length}`),
+      );
+    },
+  });
+  crate.replaceChildren(shelf.root, caption);
+}
+
+function pickRandom() {
+  const list = filtered();
+  if (!list.length) return toast("Geen plaat past bij deze filters");
+  const n = Math.floor(Math.random() * list.length);
+  if (!shelf) return openRecord(list[n]);
+  shelf.spinTo(n);
+  const mine = shelf;
+  setTimeout(() => shelf === mine && !$record.open && openRecord(list[n]), 1300);
 }
 
 function library() {
@@ -302,30 +363,39 @@ function library() {
     ];
   const uniq = (fn) => [...new Set(mine.flatMap(fn).filter(Boolean))].sort((a, b) => a.localeCompare(b, "nl"));
   const choice = (all, list, suffix = "") => [["", all], ...list.map((v) => [v, suffix ? `${suffix} ${v}` : v])];
-  for (const [key, list] of [["format", uniq(formatName)], ["genre", uniq((i) => i.genres)], ["decade", uniq(decade)]])
+  for (const [key, list] of [["format", uniq(formatName)], ["genre", uniq((i) => i.genres)], ["label", uniq((i) => i.label)], ["decade", uniq(decade)]])
     if (!list.includes(filters[key])) filters[key] = "";
   const page = [
     h(
       "div",
       { class: "head" },
       h("div", {}, h("h1", {}, "Je collectie"), h("p", { class: "soft" }, count(mine.length, "plaat", "platen"))),
-      btn("Kies een plaat voor me", () => {
-        const list = filtered();
-        if (list.length) openRecord(list[Math.floor(Math.random() * list.length)]);
-        else toast("Geen plaat past bij deze filters");
-      }, "pink"),
+      h(
+        "div",
+        { class: "actions" },
+        h("div", { class: "switch", role: "group", "aria-label": "Weergave" }, [["shelf", "Schap"], ["grid", "Raster"]].map(([key, text]) =>
+          h("button", { type: "button", "aria-pressed": String(view === key), onclick: (e) => {
+            view = key;
+            localStorage.setItem("view", key);
+            for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget));
+            drawCrate();
+          } }, text))),
+        btn("Kies een plaat voor me", pickRandom, "pink"),
+      ),
     ),
     h(
       "div",
       { class: "filters" },
       h("input", { type: "search", placeholder: "Zoek in je collectie", "aria-label": "Zoek in je collectie", value: filters.q, oninput: (e) => { filters.q = e.target.value; drawCrate(); } }),
+      h("div", { class: "picks" },
       picker("format", "Formaat", choice("Alle formaten", uniq(formatName))),
       picker("genre", "Genre", choice("Alle genres", uniq((i) => i.genres))),
+      picker("label", "Label", choice("Alle labels", uniq((i) => i.label))),
       picker("decade", "Decennium", choice("Alle jaren", uniq(decade), "Jaren")),
-      picker("sort", "Sorteren", Object.entries(SORTS).map(([k, [text]]) => [k, text])),
+      picker("sort", "Sorteren", Object.entries(SORTS).map(([k, [text]]) => [k, text]))),
     ),
     h("p", { id: "nothing", class: "lead", hidden: true }, "Geen platen gevonden. Pas je zoekopdracht of filters aan."),
-    h("ul", { id: "crate", class: "crate" }),
+    h("div", { id: "crate" }),
   ];
   queueMicrotask(drawCrate);
   return page;
@@ -442,6 +512,18 @@ function addScreen() {
   ];
 }
 
+/** Platen uit je eigen kast die hierop lijken: gedeelde stijl telt het zwaarst. */
+function similar(item) {
+  const shared = (a, b) => a.filter((x) => b.includes(x)).length;
+  const seen = new Set([item.release_id]);
+  return collection()
+    .map((i) => [i, shared(i.styles, item.styles) * 3 + shared(i.genres, item.genres) + (i.label === item.label ? 1 : 0) + (decade(i) === decade(item) ? 1 : 0)])
+    .filter(([i, score]) => score > 1 && !seen.has(i.release_id) && seen.add(i.release_id))
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([i]) => i);
+}
+
 function stats() {
   const mine = collection();
   if (!mine.length) return [h("h1", {}, "Cijfers"), h("div", { class: "empty" }, h("p", { class: "lead" }, "Zodra er platen in je collectie staan, zie je hier wat je hebt en wat je draait."), h("a", { class: "btn", href: "#/toevoegen" }, "Plaat toevoegen"))];
@@ -467,6 +549,16 @@ function stats() {
   const value = h("p", { class: "lead" });
   if (me.discogs)
     api("GET", "value").then((v) => { if (v.median) value.textContent = `Volgens Discogs is je collectie ongeveer ${v.median} waard, tussen ${v.minimum} en ${v.maximum}.`; }).catch(() => {});
+  const history = h("section", { class: "history" });
+  api("GET", "plays").then(({ plays: log }) => {
+    const known = new Map(mine.map((i) => [i.release_id, i]));
+    const days = new Map();
+    for (const p of log) {
+      const item = known.get(p.release_id);
+      if (item) days.set(day.format(p.played_at), [...(days.get(day.format(p.played_at)) ?? []), item]);
+    }
+    if (days.size) history.replaceChildren(h("h2", {}, "Draaigeschiedenis"), ...[...days].flatMap(([date, list]) => [h("h3", {}, date), h("ul", { class: "crate small" }, list.map(tile))]));
+  }).catch(() => {});
   return [
     h("h1", { class: "head" }, "Cijfers"),
     h("p", { class: "lead" }, `Je hebt ${count(mine.length, "plaat", "platen")} en draaide er samen ${plays} keer een. ${never ? `${count(never, "plaat wacht", "platen wachten")} nog op een eerste draaibeurt.` : "Alles is minstens één keer gedraaid."}${avg ? ` Je geeft gemiddeld ${avg} sterren.` : ""}`),
@@ -480,6 +572,7 @@ function stats() {
       bars("Decennia", tally((i) => decade(i) && `Jaren ${decade(i)}`).sort((a, b) => a[0].localeCompare(b[0]))),
       bars("Sterren", [5, 4, 3, 2, 1].map((n) => [count(n, "ster", "sterren"), mine.filter((i) => i.rating === n).length])),
     ),
+    history,
   ];
 }
 
@@ -527,7 +620,7 @@ function reset() {
   me = null;
   items = [];
   lastSearch = { q: "", page: 1, pages: 0, results: null };
-  Object.assign(filters, { q: "", format: "", genre: "", decade: "", sort: "added" });
+  Object.assign(filters, { q: "", format: "", genre: "", label: "", decade: "", sort: "added" });
   location.hash = "#/";
   render();
 }
@@ -615,6 +708,8 @@ async function openRecord(item) {
     info.append(h("label", {}, "Notitie", note));
   }
   info.append(extra);
+  const alike = inCrate ? similar(item) : [];
+  if (alike.length) info.append(h("section", {}, h("h3", {}, "Past hierbij uit je kast"), h("ul", { class: "crate small" }, alike.map(tile))));
   if (inCrate)
     info.append(h("div", {}, btn(item.list === "wants" ? "Van wantlist halen" : "Uit collectie verwijderen", act(async () => {
       if (!confirm(`‘${item.title}’ verwijderen?${item.on_discogs ? " De plaat verdwijnt ook van Discogs." : ""}`)) return;
@@ -664,6 +759,7 @@ const SCREENS = {
 
 function render() {
   stopCamera();
+  dropShelf();
   const [name, code] = route();
   if (name === "melding") {
     toast(MESSAGES[code] ?? "Inloggen met Discogs lukte niet. Probeer het opnieuw.");

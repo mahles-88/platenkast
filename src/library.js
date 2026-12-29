@@ -100,6 +100,11 @@ export async function addPlay(env, user, id) {
   return json({ ok: true }, 201);
 }
 
+export async function listPlays(env, user) {
+  const { results } = await env.DB.prepare("SELECT release_id, played_at FROM plays WHERE user_id = ? ORDER BY played_at DESC LIMIT 200").bind(user.id).all();
+  return json({ plays: results });
+}
+
 export async function undoPlay(env, user, id) {
   await env.DB.prepare(
     "DELETE FROM plays WHERE id = (SELECT id FROM plays WHERE user_id = ? AND release_id = ? ORDER BY played_at DESC LIMIT 1)",

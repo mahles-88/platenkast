@@ -44,6 +44,7 @@ async function route(request, env) {
     case "PUT releases/:id/note": return lib.saveNote(env, user, id, body);
     case "POST releases/:id/plays": return lib.addPlay(env, user, id);
     case "DELETE releases/:id/plays": return lib.undoPlay(env, user, id);
+    case "GET plays": return lib.listPlays(env, user);
     case "GET export": return lib.exportCsv(env, user);
     case "GET value": linked(); return json(await (await client(env, user)).value());
     case "POST sync": linked(); return lib.sync(env, user, body);
