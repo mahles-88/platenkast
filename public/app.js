@@ -320,8 +320,8 @@ function drawCrate() {
     label: "Je platen op een schap",
     start: Math.max(0, list.findIndex((i) => i.id === shelfItem)),
     onOpen: openRecord,
-    onCenter: (item, n) => {
-      shelfItem = item.id;
+    onActive: (item, n, hovered) => {
+      if (!hovered) shelfItem = item.id;
       caption.replaceChildren(
         h("button", { type: "button", class: "link open", onclick: () => openRecord(item) }, item.title),
         h("p", {}, [item.artist, item.year].filter(Boolean).join(", ")),

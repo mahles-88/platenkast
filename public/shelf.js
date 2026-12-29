@@ -6,6 +6,10 @@
 const GAP = 0.21; // afstand tussen ruggen, als deel van de hoesmaat
 const TURN = 8.3; // graden draaiing per plaat
 const MAX_TURN = 45;
+const VIEW = 3.5; // kijkafstand, als deel van de hoesmaat; gelijk aan perspective in style.css
+const FACING = 80; // graden: net geen 90, zodat je de dikte van de hoes blijft zien
+const FORWARD = 0.16; // hoe ver de plaat onder de muis naar voren komt
+const EASE = 85; // tijdconstante van het draaien, in ms
 
 const div = (cls, ...kids) => {
   const el = document.createElement("div");
@@ -14,7 +18,7 @@ const div = (cls, ...kids) => {
   return el;
 };
 
-export function createShelf({ items, start = 0, label, onOpen, onCenter }) {
+export function createShelf({ items, start = 0, label, onOpen, onActive }) {
   const scene = div("shelf-scene");
   const track = div("shelf-track", scene);
   const root = div("shelf", track);
@@ -32,6 +36,13 @@ export function createShelf({ items, start = 0, label, onOpen, onCenter }) {
   let drag = null;
   let touching = false;
   let ready = false;
+  let mouse = null; // laatste muispositie boven het schap
+  let hover = -1;
+  let shown = -1;
+  let shownHover = false;
+  let scrolling = false;
+  let clock = 0;
+  const lifts = new Map(); // index -> { amount: 0..1, side: -1 | 1 }
 
   const position = () => root.scrollLeft / step;
   const clamp = (i) => Math.max(0, Math.min(items.length - 1, i));
@@ -68,14 +79,41 @@ export function createShelf({ items, start = 0, label, onOpen, onCenter }) {
     return el;
   }
 
-  function draw() {
+  const depthAt = (far) => (far < 2 ? 0.035 * far * far : 0.14 + (far - 2) * 0.1);
+
+  /**
+   * Welke plaat ligt onder de muis? Gerekend vanuit de ruststand van de rij,
+   * zodat een hoes die naar voren draait de keuze niet laat verspringen.
+   */
+  function underMouse(pos) {
+    if (!mouse || scrolling || drag) return -1;
+    const rect = scene.getBoundingClientRect();
+    const x = mouse.x - rect.left - rect.width / 2;
+    if (Math.abs(mouse.y - rect.top - rect.height / 2) > size / 2) return -1;
+    const spine = (i) => ((i - pos) * step * VIEW) / (VIEW + depthAt(Math.abs(i - pos)));
+    const half = size * 0.016;
+    let found = -1;
+    for (const i of boxes.keys()) {
+      const at = spine(i);
+      // Links van het midden ligt de hoes rechts van zijn rug, rechts andersom.
+      if (Math.round(pos) === i ? Math.abs(x - at) <= half : i < pos ? x < 0 && x >= at - half && i > found : x > 0 && x <= at + half && (found < pos || i < found)) {
+        found = i;
+        if (Math.round(pos) === i) break;
+      }
+    }
+    return found;
+  }
+
+  function draw(now) {
     frame = 0;
     if (!ready) return;
     const pos = position();
+    const ease = calm ? 1 : 1 - Math.exp(-Math.min(50, clock ? now - clock : 16) / EASE);
+    clock = now;
     const reach = Math.ceil(root.clientWidth / 2 / step) + 3;
     const from = clamp(Math.floor(pos) - reach);
     const to = clamp(Math.ceil(pos) + reach);
-    for (const [i, el] of boxes) if (i < from || i > to) { el.remove(); boxes.delete(i); }
+    for (const [i, el] of boxes) if (i < from || i > to) { el.remove(); boxes.delete(i); lifts.delete(i); }
     for (let i = from; i <= to; i++) {
       let el = boxes.get(i);
       if (!el) {
@@ -85,16 +123,44 @@ export function createShelf({ items, start = 0, label, onOpen, onCenter }) {
       }
       const d = i - pos;
       const far = Math.abs(d);
-      const depth = far < 2 ? 0.035 * far * far : 0.14 + (far - 2) * 0.1;
+      const lift = lifts.get(i);
+      const k = lift?.amount ?? 0;
+      const mix = (a, b) => a + (b - a) * k;
       const turn = Math.max(-MAX_TURN, Math.min(MAX_TURN, d * TURN));
-      el.style.transform = `translate3d(${d * step}px, 0, ${-depth * size}px) rotateY(${turn}deg)`;
-      el.style.zIndex = 1000 - Math.round(far * 10); // dichtst bij het midden ligt bovenop
+      let x = d * step;
+      if (k) {
+        // De hoes draait om zijn rug; schuif mee zodat hij boven zijn eigen plek uitkomt.
+        const room = Math.max(0, root.clientWidth / 2 - size * 0.56);
+        x = mix(x, Math.max(-room, Math.min(room, x)) + lift.side * size * 0.49);
+      }
+      el.style.transform = `translate3d(${x}px, 0, ${mix(-depthAt(far), FORWARD) * size}px) rotateY(${mix(turn, lift ? lift.side * FACING : turn)}deg)`;
+      // Dichtst bij het midden ligt bovenop; een gedraaide plaat ligt overal bovenop.
+      el.style.zIndex = k > 0.02 ? 2000 + Math.round(k * 100) : 1000 - Math.round(far * 10);
+      el.style.setProperty("--lift", k.toFixed(3));
     }
-    const now = clamp(Math.round(pos));
-    if (now !== center) {
-      center = now;
-      onCenter?.(items[now], now);
+    center = clamp(Math.round(pos));
+    hover = underMouse(pos);
+    if (hover >= 0 && !lifts.has(hover)) lifts.set(hover, { amount: 0, side: hover > pos && hover !== center ? 1 : -1 });
+    let moving = false;
+    for (const [i, lift] of lifts) {
+      const goal = i === hover ? 1 : 0;
+      lift.amount += (goal - lift.amount) * ease;
+      if (Math.abs(goal - lift.amount) > 0.002) moving = true;
+      else if (goal) lift.amount = 1;
+      else {
+        lift.amount = 0;
+        lifts.delete(i);
+        moving = true; // nog één beeld om hem precies terug te zetten
+      }
     }
+    const active = hover >= 0 ? hover : center;
+    if (active !== shown || (hover >= 0) !== shownHover) {
+      shown = active;
+      shownHover = hover >= 0;
+      onActive?.(items[active], active, shownHover);
+    }
+    if (moving) request();
+    else clock = 0;
   }
   const request = () => { frame ||= requestAnimationFrame(draw); };
 
@@ -108,14 +174,30 @@ export function createShelf({ items, start = 0, label, onOpen, onCenter }) {
     if (Math.abs(target - position()) > 0.02) go(target);
   };
 
+  // Tijdens het bladeren draait er niets; pas als de rij stilligt telt de muis weer.
+  const settled = () => {
+    scrolling = false;
+    request();
+    snap();
+  };
   root.addEventListener("scroll", () => {
+    scrolling = true;
     request();
     clearTimeout(settle);
-    settle = setTimeout(snap, 170);
+    settle = setTimeout(settled, 170);
   }, { passive: true });
+  root.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse") return;
+    mouse = { x: e.clientX, y: e.clientY };
+    request();
+  });
+  root.addEventListener("pointerleave", () => {
+    mouse = null;
+    request();
+  });
   root.addEventListener("touchstart", () => { touching = true; }, { passive: true });
   for (const type of ["touchend", "touchcancel"])
-    root.addEventListener(type, () => { touching = false; clearTimeout(settle); settle = setTimeout(snap, 170); }, { passive: true });
+    root.addEventListener(type, () => { touching = false; clearTimeout(settle); settle = setTimeout(settled, 170); }, { passive: true });
 
   // Een gewoon muiswiel scrolt verticaal; hier bladert het, tot het einde van het schap.
   root.addEventListener("wheel", (e) => {
@@ -155,8 +237,10 @@ export function createShelf({ items, start = 0, label, onOpen, onCenter }) {
   addEventListener("pointercancel", release);
 
   root.addEventListener("click", (e) => {
+    if (moved) return;
     const el = e.target.closest(".shelf-box");
-    if (el && !moved) onOpen?.(items[el.dataset.index]);
+    const i = hover >= 0 ? hover : el?.dataset.index;
+    if (i !== undefined) onOpen?.(items[i]);
   });
   root.addEventListener("keydown", (e) => {
     const to = { ArrowLeft: center - 1, ArrowRight: center + 1, PageUp: center - 10, PageDown: center + 10, Home: 0, End: items.length - 1 }[e.key];
@@ -179,7 +263,7 @@ export function createShelf({ items, start = 0, label, onOpen, onCenter }) {
     scene.style.width = `${root.clientWidth}px`;
     ready = true;
     root.scrollTo({ left: keep * step, behavior: "instant" });
-    draw();
+    request();
   });
   resize.observe(root);
 

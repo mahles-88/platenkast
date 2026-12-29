@@ -87,6 +87,7 @@ main .shelf { margin-inline: calc(-1 * clamp(1rem, 4vw, 3rem)); }
 .shelf-face { position: absolute; top: 0; width: var(--size); height: 100%; backface-visibility: hidden; background: var(--mid); }
 .shelf-face.right { left: 100%; transform-origin: left; transform: rotateY(90deg); }
 .shelf-face.left { right: 100%; transform-origin: right; transform: rotateY(-90deg); }
+.shelf-face::after { content: ""; position: absolute; inset: 0; box-shadow: 0 .3rem 1.1rem rgb(0 0 0 / .45); opacity: var(--lift, 0); pointer-events: none; }
 .shelf-face img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .shelf-blank { height: 100%; display: grid; place-items: center; padding: 10%; text-align: center; font-weight: 700; font-size: 1.6rem; }
 .caption { display: grid; justify-items: center; text-align: center; gap: .15rem; min-height: 8rem; margin-top: .8rem; }
