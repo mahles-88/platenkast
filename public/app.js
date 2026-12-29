@@ -786,7 +786,7 @@ async function showRecord(item, source) {
   $record.scrollTop = 0;
   if (!origin) return;
   // Eerst meten waar de hoes landt, dan pas de pop-up laten bewegen.
-  const mine = (flight = fly({ sleeve: $record.querySelector(".sleeve"), pocket: frameOf(origin), duration: 1250 }));
+  const mine = (flight = fly({ sleeve: $record.querySelector(".sleeve"), pocket: frameOf(origin), duration: 920 }));
   $record.classList.add("arriving");
   mine.done.then(() => {
     if (flight !== mine) return;
@@ -810,7 +810,7 @@ async function closeRecord() {
   if (still.matches) return $record.close();
   $record.classList.add("leaving");
   if (home) {
-    const mine = fly({ sleeve, pocket: frameOf(home), back: true, duration: 950 });
+    const mine = fly({ sleeve, pocket: frameOf(home), back: true, duration: 700 });
     await mine.done;
     mine.clear();
   } else await new Promise((ok) => setTimeout(ok, 220));

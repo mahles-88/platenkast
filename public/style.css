@@ -121,14 +121,14 @@ dialog::backdrop { background: rgb(0 0 0 / .7); }
 dialog[open] { height: min(48rem, 100dvh - 2rem); }
 .record { min-height: 100%; }
 /* De pop-up verschijnt terwijl de hoes al onderweg is; de tekst volgt als laatste */
-.arriving { animation: sheet .6s .5s cubic-bezier(.2, .7, .2, 1) backwards; }
-.arriving::backdrop { animation: fade .6s .45s ease both; }
-.arriving .info > :not(.top), .arriving .top > div { animation: settle .5s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(.8s + var(--n, 5) * 45ms); }
-.arriving .plays { animation: settle .5s 1s backwards; }
-.arriving .close { animation: fade .4s .8s backwards; }
+.arriving { animation: sheet .45s .36s cubic-bezier(.2, .7, .2, 1) backwards; }
+.arriving::backdrop { animation: fade .45s .33s ease both; }
+.arriving .info > :not(.top), .arriving .top > div { animation: settle .4s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(.58s + var(--n, 5) * 35ms); }
+.arriving .plays { animation: settle .4s .74s backwards; }
+.arriving .close { animation: fade .3s .58s backwards; }
 .info > :nth-child(1) { --n: 0; } .info > :nth-child(2) { --n: 1; } .info > :nth-child(3) { --n: 2; } .info > :nth-child(4) { --n: 3; }
-.leaving { animation: fade-out .32s ease both; pointer-events: none; }
-.leaving::backdrop { animation: fade-out .55s ease both; }
+.leaving { animation: fade-out .24s ease both; pointer-events: none; }
+.leaving::backdrop { animation: fade-out .4s ease both; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes sheet { from { opacity: 0; transform: translateY(1.5rem); } }
