@@ -77,8 +77,8 @@ span.cover { display: grid; place-items: center; padding: 1rem; text-align: cent
 .shelf:focus-visible { outline-offset: -3px; }
 .shelf.dragging { cursor: grabbing; }
 main .shelf { margin-inline: calc(-1 * clamp(1rem, 4vw, 3rem)); }
-.shelf-track { height: 100%; }
-.shelf-scene { position: sticky; left: 0; height: 100%; overflow: hidden; perspective: calc(var(--size) * 3.5); }
+.shelf-track { height: 100%; overflow: clip; }
+.shelf-scene { position: sticky; left: 0; height: 100%; transform-style: preserve-3d; perspective: calc(var(--size) * 3.5); }
 .shelf-box { --thick: calc(var(--size) * .032); position: absolute; left: calc(50% - var(--thick) / 2); top: calc(50% - var(--size) / 2); width: var(--thick); height: var(--size); transform-style: preserve-3d; will-change: transform; cursor: pointer; }
 .poster .shelf-box { cursor: inherit; }
 .shelf-spine { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; writing-mode: vertical-rl; overflow: hidden; padding-block: calc(var(--size) * .03); background: var(--ink) left; background-size: 100% 100%, 5000% 100%; color: var(--white); font-size: calc(var(--size) * .021); font-weight: 600; line-height: 1; white-space: pre; }

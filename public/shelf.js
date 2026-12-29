@@ -8,8 +8,12 @@ const TURN = 8.3; // graden draaiing per plaat
 const MAX_TURN = 45;
 const VIEW = 3.5; // kijkafstand, als deel van de hoesmaat; gelijk aan perspective in style.css
 const FACING = 80; // graden: net geen 90, zodat je de dikte van de hoes blijft zien
-const FORWARD = 0.16; // hoe ver de plaat onder de muis naar voren komt
-const EASE = 85; // tijdconstante van het draaien, in ms
+const FORWARD = 0.18; // hoe ver de plaat onder de muis naar voren komt
+const SPREAD = 0.53; // hoe ver de rij aan weerszijden opzij schuift: een halve hoes en een kier
+const SNUG = 0.15; // zoveel minder ruimte is nodig waar de buurhoes van de open plaat af wijst
+const PACE = 4.5; // tempo van de veren; lager is trager, bij 4,5 duurt het geheel ongeveer anderhalve seconde
+const DWELL = 110; // ms dat de muis moet blijven hangen voordat er iets beweegt
+const LEAN = 7; // graden dat de open hoes met de muis meekantelt
 
 const div = (cls, ...kids) => {
   const el = document.createElement("div");
@@ -42,7 +46,10 @@ export function createShelf({ items, start = 0, label, onOpen, onActive }) {
   let shownHover = false;
   let scrolling = false;
   let clock = 0;
-  const lifts = new Map(); // index -> { amount: 0..1, side: -1 | 1 }
+  let wish = -1; // plaat onder de muis die nog niet gekozen is
+  let wishSince = 0;
+  const lean = { x: 0, y: 0 };
+  const lifts = new Map(); // index -> { space, turn: { amount: 0..1, speed }, side: -1 | 1 }
 
   const position = () => root.scrollLeft / step;
   const clamp = (i) => Math.max(0, Math.min(items.length - 1, i));
@@ -81,78 +88,136 @@ export function createShelf({ items, start = 0, label, onOpen, onActive }) {
 
   const depthAt = (far) => (far < 2 ? 0.035 * far * far : 0.14 + (far - 2) * 0.1);
 
+  const rest = (i, pos) => ((i - pos) * step * VIEW) / (VIEW + depthAt(Math.abs(i - pos)));
+  const unit = (v) => Math.max(0, Math.min(1, v));
+  // Ruimte die plaat j links (-1) of rechts (1) van zich vraagt als hij open ligt.
+  const berth = (j, way, pos) => size * (SPREAD - SNUG * unit(way > 0 ? pos - j - 0.5 : j - pos - 0.5));
+  const room = () => Math.max(0, root.clientWidth / 2 - size * 0.56);
+  // Een open plaat blijft binnen beeld; de rij schuift evenveel mee.
+  const nudge = (x) => Math.max(-room(), Math.min(room(), x)) - x;
+
   /**
-   * Welke plaat ligt onder de muis? Gerekend vanuit de ruststand van de rij,
-   * zodat een hoes die naar voren draait de keuze niet laat verspringen.
+   * Welke plaat hoort bij de muis? Gerekend met de stand waar de rij naartoe
+   * beweegt, niet met het tussenbeeld. Zo blijft de keuze stil tijdens het draaien.
    */
   function underMouse(pos) {
     if (!mouse || scrolling || drag) return -1;
     const rect = scene.getBoundingClientRect();
     const x = mouse.x - rect.left - rect.width / 2;
-    if (Math.abs(mouse.y - rect.top - rect.height / 2) > size / 2) return -1;
-    const spine = (i) => ((i - pos) * step * VIEW) / (VIEW + depthAt(Math.abs(i - pos)));
+    if (Math.abs(mouse.y - rect.top - rect.height / 2) > size * 0.53) return -1;
+    const reach = size * 0.62; // iets ruimer dan de hoes zelf, zodat de keuze niet heen en weer springt
+    const slide = hover < 0 ? 0 : nudge(rest(hover, pos));
+    if (hover >= 0) {
+      const at = rest(hover, pos) + slide;
+      const edge = slide ? rect.width : reach; // tegen de rand: tot aan de rand
+      if (x >= at - (slide > 0 ? edge : reach) && x <= at + (slide < 0 ? edge : reach)) return hover;
+    }
+    const spine = (i) => rest(i, pos) + slide + (hover < 0 ? 0 : (i === hover ? 0 : Math.sign(i - hover) * berth(hover, Math.sign(i - hover), pos)));
     const half = size * 0.016;
+    const middle = Math.round(pos);
+    if (hover < 0 && Math.abs(x - spine(middle)) <= half) return clamp(middle);
     let found = -1;
     for (const i of boxes.keys()) {
-      const at = spine(i);
+      if (i === hover) continue;
       // Links van het midden ligt de hoes rechts van zijn rug, rechts andersom.
-      if (Math.round(pos) === i ? Math.abs(x - at) <= half : i < pos ? x < 0 && x >= at - half && i > found : x > 0 && x <= at + half && (found < pos || i < found)) {
-        found = i;
-        if (Math.round(pos) === i) break;
+      if (i < pos ? x < spine(i + 1) && x >= spine(i) - half : x > spine(i - 1) && x <= spine(i) + half) {
+        if (found < 0 || Math.abs(x - spine(i)) < Math.abs(x - spine(found))) found = i;
       }
     }
     return found;
   }
 
-  function draw(now) {
+  // Kritisch gedempte veer: komt zacht op gang, loopt zacht uit en schiet niet door.
+  function spring(lift, goal, dt) {
+    if (calm || (Math.abs(goal - lift.amount) < 0.001 && Math.abs(lift.speed) < 0.005)) {
+      lift.amount = goal;
+      lift.speed = 0;
+      return false;
+    }
+    const off = lift.amount - goal;
+    const pull = lift.speed + off * PACE;
+    const fade = Math.exp(-PACE * dt);
+    lift.amount = goal + (off + pull * dt) * fade;
+    lift.speed = (lift.speed - pull * PACE * dt) * fade;
+    return true;
+  }
+
+  function choose(pos, now) {
+    const under = underMouse(pos);
+    if (under !== wish) { wish = under; wishSince = now; }
+    if (wish === hover) return false;
+    if (!scrolling && !drag && now - wishSince < DWELL) return true;
+    hover = wish;
+    if (hover >= 0 && !lifts.has(hover)) lifts.set(hover, { space: { amount: 0, speed: 0 }, turn: { amount: 0, speed: 0 }, side: hover > pos && hover !== clamp(Math.round(pos)) ? 1 : -1 });
+    return true;
+  }
+
+  function draw() {
     frame = 0;
     if (!ready) return;
-    const pos = position();
-    const ease = calm ? 1 : 1 - Math.exp(-Math.min(50, clock ? now - clock : 16) / EASE);
+    const now = performance.now();
+    const dt = Math.min(50, clock ? now - clock : 16) / 1000;
     clock = now;
+    const pos = position();
     const reach = Math.ceil(root.clientWidth / 2 / step) + 3;
     const from = clamp(Math.floor(pos) - reach);
     const to = clamp(Math.ceil(pos) + reach);
     for (const [i, el] of boxes) if (i < from || i > to) { el.remove(); boxes.delete(i); lifts.delete(i); }
     for (let i = from; i <= to; i++) {
-      let el = boxes.get(i);
-      if (!el) {
-        el = box(i);
-        boxes.set(i, el);
-        scene.append(el);
-      }
-      const d = i - pos;
-      const far = Math.abs(d);
-      const lift = lifts.get(i);
-      const k = lift?.amount ?? 0;
-      const mix = (a, b) => a + (b - a) * k;
-      const turn = Math.max(-MAX_TURN, Math.min(MAX_TURN, d * TURN));
-      let x = d * step;
-      if (k) {
-        // De hoes draait om zijn rug; schuif mee zodat hij boven zijn eigen plek uitkomt.
-        const room = Math.max(0, root.clientWidth / 2 - size * 0.56);
-        x = mix(x, Math.max(-room, Math.min(room, x)) + lift.side * size * 0.49);
-      }
-      el.style.transform = `translate3d(${x}px, 0, ${mix(-depthAt(far), FORWARD) * size}px) rotateY(${mix(turn, lift ? lift.side * FACING : turn)}deg)`;
-      // Dichtst bij het midden ligt bovenop; een gedraaide plaat ligt overal bovenop.
-      el.style.zIndex = k > 0.02 ? 2000 + Math.round(k * 100) : 1000 - Math.round(far * 10);
-      el.style.setProperty("--lift", k.toFixed(3));
+      if (boxes.has(i)) continue;
+      const el = box(i);
+      boxes.set(i, el);
+      scene.append(el);
     }
-    center = clamp(Math.round(pos));
-    hover = underMouse(pos);
-    if (hover >= 0 && !lifts.has(hover)) lifts.set(hover, { amount: 0, side: hover > pos && hover !== center ? 1 : -1 });
-    let moving = false;
+
+    let moving = choose(pos, now);
     for (const [i, lift] of lifts) {
-      const goal = i === hover ? 1 : 0;
-      lift.amount += (goal - lift.amount) * ease;
-      if (Math.abs(goal - lift.amount) > 0.002) moving = true;
-      else if (goal) lift.amount = 1;
-      else {
-        lift.amount = 0;
-        lifts.delete(i);
-        moving = true; // nog één beeld om hem precies terug te zetten
+      // Eerst wijkt de rij, dan draait de plaat open. Terug andersom, zodat hoezen elkaar niet raken.
+      const chosen = i === hover;
+      const a = spring(lift.space, chosen || lift.turn.amount > 0.45 ? 1 : 0, dt);
+      const b = spring(lift.turn, chosen && lift.space.amount > 0.6 ? 1 : 0, dt);
+      if (a || b || (chosen && lift.turn.amount < 1)) moving = true;
+      else if (!chosen) {
+        if (lift.space.amount) moving = true;
+        else lifts.delete(i);
       }
     }
+
+    // De open hoes leunt een beetje met de muis mee.
+    const aim = { x: 0, y: 0 };
+    if (hover >= 0 && mouse && !calm) {
+      const rect = scene.getBoundingClientRect();
+      const at = rest(hover, pos) + nudge(rest(hover, pos));
+      aim.x = Math.max(-1, Math.min(1, (mouse.x - rect.left - rect.width / 2 - at) / (size / 2)));
+      aim.y = Math.max(-1, Math.min(1, (mouse.y - rect.top - rect.height / 2) / (size / 2)));
+    }
+    for (const axis of ["x", "y"]) {
+      lean[axis] += (aim[axis] - lean[axis]) * (1 - Math.exp(-4 * dt));
+      if (Math.abs(aim[axis] - lean[axis]) > 0.004) moving = true;
+    }
+
+    for (const [i, el] of boxes) {
+      const d = i - pos;
+      const lift = lifts.get(i);
+      const k = lift?.space.amount ?? 0;
+      const open = lift?.turn.amount ?? 0;
+      let x = rest(i, pos);
+      for (const [j, other] of lifts) {
+        const home = rest(j, pos);
+        const way = Math.sign(i - j);
+        x += other.space.amount * (nudge(home) + (way && way * berth(j, way, pos)));
+      }
+      const z = -depthAt(Math.abs(d)) * (1 - k) + FORWARD * k;
+      const turn = Math.max(-MAX_TURN, Math.min(MAX_TURN, d * TURN));
+      const facing = lift ? turn + (lift.side * FACING + lean.x * LEAN - turn) * open : turn;
+      const tilt = -lean.y * LEAN * 0.5 * open;
+      // De hoes draait om zijn rug; schuif mee zodat hij midden in de opening uitkomt.
+      const shift = lift ? lift.side * size * 0.5 * open : 0;
+      el.style.transform = `translate3d(${(x * (VIEW - z)) / VIEW + shift}px, 0, ${z * size}px) rotateX(${tilt}deg) rotateY(${facing}deg)`;
+      el.style.setProperty("--lift", open.toFixed(3));
+    }
+
+    center = clamp(Math.round(pos));
     const active = hover >= 0 ? hover : center;
     if (active !== shown || (hover >= 0) !== shownHover) {
       shown = active;

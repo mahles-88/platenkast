@@ -687,7 +687,7 @@ function addListening({ item, r, rows, sleeve, listening, top }) {
 
   const watch = (v) => {
     stop();
-    player.replaceChildren(h("iframe", { src: `https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1`, title: v.title, allow: "autoplay; encrypted-media; picture-in-picture", allowfullscreen: true }));
+    player.replaceChildren(h("iframe", { src: `https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1`, title: v.title, allow: "autoplay; encrypted-media; picture-in-picture", allowfullscreen: true }), h("p", {}, h("a", { href: `https://www.youtube.com/watch?v=${v.id}`, target: "_blank", rel: "noopener" }, "Speelt hij niet? Open op YouTube")));
     player.scrollIntoView({ block: "nearest" });
   };
   if (r.videos.length) {

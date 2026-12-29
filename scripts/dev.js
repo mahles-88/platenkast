@@ -6,7 +6,7 @@ import handler from "../api/index.js";
 
 await import("./migrate.js");
 const port = Number(process.env.PORT ?? 8787);
-const { headers: [{ headers }] } = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url)));
+const { headers } = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url))).headers.find((r) => r.source === "/(.*)");
 const security = Object.fromEntries(headers.map((x) => [x.key, x.value]));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain" };
 
