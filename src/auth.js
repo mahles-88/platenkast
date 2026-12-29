@@ -1,5 +1,6 @@
 import { HttpError, json, cookie, setCookie } from "./http.js";
 import { randomToken, sha256, hashPassword, checkPassword, encrypt } from "./security.js";
+import { log, prune } from "./admin.js";
 import { requestToken, accessToken, clientFor } from "./discogs.js";
 
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
@@ -16,6 +17,7 @@ async function startSession(request, env, userId) {
   const sid = randomToken();
   await env.DB.batch([
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(Date.now()),
+    prune(env),
     env.DB.prepare("INSERT INTO sessions VALUES (?, ?, ?)").bind(await sha256(sid), userId, Date.now() + SESSION_SECONDS * 1000),
   ]);
   return setCookie(request, "sid", sid, SESSION_SECONDS);
@@ -56,6 +58,7 @@ export async function signup(request, env, body) {
     .bind(id, email, await hashPassword(password), name, Date.now())
     .run();
   if (!res.changes) throw new HttpError(409, "exists", "Er bestaat al een account met dit e-mailadres. Log in.");
+  await log(env, id, "signup");
   return json({ ok: true }, 201, { "Set-Cookie": await startSession(request, env, id) });
 }
 
@@ -65,6 +68,7 @@ export async function login(request, env, body) {
   await limit(env, `login:${ipOf(request)}:${email}`, 10, 15);
   const user = await env.DB.prepare("SELECT id, password FROM users WHERE email = ?").bind(email).first();
   if (!(await checkPassword(password, user?.password))) throw new HttpError(401, "login", "E-mailadres of wachtwoord klopt niet.");
+  await log(env, user.id, "login");
   return json({ ok: true }, 200, { "Set-Cookie": await startSession(request, env, user.id) });
 }
 
@@ -136,6 +140,7 @@ export async function discogsCallback(request, env, decrypt) {
       await env.DB.prepare("UPDATE users SET discogs_id = ?, discogs_username = ?, discogs_token = ? WHERE id = ?")
         .bind(who.id, who.username, stored, user.id)
         .run();
+      await log(env, user.id, "link", who.username);
       return back(request, "#/", [clear]);
     }
 
@@ -146,6 +151,7 @@ export async function discogsCallback(request, env, decrypt) {
     )
       .bind(id, who.username, who.id, stored, Date.now())
       .run();
+    await log(env, id, owner ? "login" : "signup");
     return back(request, "#/", [clear, await startSession(request, env, id)]);
   } catch (e) {
     if (!(e instanceof HttpError)) throw e;

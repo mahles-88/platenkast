@@ -162,3 +162,43 @@ test("zoeken met een foto", async () => {
   for (let i = 0; i < 40 && status !== 429; i++) ({ status } = await b.api("POST", "identify", { image }));
   assert.equal(status, 429);
 });
+
+test("beheer is alleen voor de beheerder", async () => {
+  const boss = browser();
+  const guest = browser();
+  assert.equal((await guest.api("GET", "admin/users")).status, 401);
+  await boss.signup("baas@b.nl");
+  await guest.signup("gast@b.nl");
+  for (const b of [boss, guest]) for (const area of ["users", "events"]) assert.equal((await b.api("GET", `admin/${area}`)).status, 404);
+  assert.equal((await boss.api("POST", "admin/claim", { code: "fout" })).status, 403);
+  assert.equal((await boss.api("POST", "admin/claim", { code: "demo-code" })).status, 200);
+  assert.equal((await guest.api("POST", "admin/claim", { code: "demo-code" })).status, 403);
+  assert.equal((await boss.api("GET", "me")).user.admin, true);
+  assert.equal((await guest.api("GET", "me")).user.admin, false);
+  assert.equal((await guest.api("GET", "admin/users")).status, 404);
+
+  const { id } = await guest.api("POST", "items", { release_id: 1020 });
+  await guest.api("PUT", `items/${id}/rating`, { rating: 4 });
+  await guest.api("PUT", "releases/1020/note", { note: "geheime notitie" });
+  await guest.api("POST", "releases/1020/plays");
+  await guest.api("DELETE", `items/${id}`);
+  const list = await boss.api("GET", "admin/users");
+  assert.ok(!/password|token|notitie/.test(JSON.stringify(list)));
+  const u = list.users.find((x) => x.email === "gast@b.nl");
+  assert.equal(u.plays, 1);
+  assert.ok(u.last_seen);
+  const mine = await boss.api("GET", `admin/events?user=${u.id}`);
+  assert.deepEqual(mine.events.map((e) => e.type), ["remove", "play", "rate4", "add", "signup"]);
+  assert.match(mine.events[1].subject, /Loaded/);
+  assert.ok(!JSON.stringify(mine).includes("notitie"));
+
+  // Bladeren geeft elke activiteit precies één keer.
+  for (let i = 0; i < 60; i++) await guest.api("POST", "releases/1020/plays");
+  const first = await boss.api("GET", `admin/events?user=${u.id}`);
+  const rest = await boss.api("GET", `admin/events?user=${u.id}&before=${first.next}`);
+  assert.equal(new Set([...first.events, ...rest.events].map((e) => e.id)).size, 65);
+  assert.equal(rest.next, null);
+
+  await guest.api("DELETE", "account");
+  assert.deepEqual((await boss.api("GET", `admin/events?user=${u.id}`)).events, []);
+});

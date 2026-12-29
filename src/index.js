@@ -2,6 +2,7 @@ import { HttpError, json, setCookie } from "./http.js";
 import { decrypt } from "./security.js";
 import * as auth from "./auth.js";
 import * as lib from "./library.js";
+import { admin, log, seen } from "./admin.js";
 import { identify } from "./identify.js";
 import { client } from "./discogs.js";
 
@@ -28,12 +29,15 @@ async function route(request, env) {
   if (at === "POST logout") return auth.logout(request, env);
 
   const user = await auth.currentUser(request, env);
+  if (at === "GET me" && user) await seen(env, user);
   if (at === "GET me")
-    return json({ user: user && { name: user.name, email: user.email, discogs: user.discogs_username, synced_at: user.synced_at, photo: Boolean(env.ANTHROPIC_API_KEY) } });
+    return json({ user: user && { name: user.name, email: user.email, discogs: user.discogs_username, synced_at: user.synced_at, photo: Boolean(env.ANTHROPIC_API_KEY), admin: Boolean(user.is_admin) } });
   if (!user) throw new HttpError(401, "session", "Log eerst in.");
   const linked = () => {
     if (!user.discogs_id) throw new HttpError(400, "not_linked", "Koppel eerst je Discogs-account.");
   };
+
+  if (name === "admin") return admin(env, user, request.method, id, url.searchParams, body);
 
   switch (at) {
     case "GET items": return json({ items: await lib.listItems(env, user) });
@@ -47,7 +51,7 @@ async function route(request, env) {
     case "POST releases/:id/plays": return lib.addPlay(env, user, id);
     case "DELETE releases/:id/plays": return lib.undoPlay(env, user, id);
     case "GET plays": return lib.listPlays(env, user);
-    case "GET export": return lib.exportCsv(env, user);
+    case "GET export": await log(env, user.id, "export"); return lib.exportCsv(env, user);
     case "GET value": linked(); return json(await (await client(env, user)).value());
     case "POST sync": linked(); return lib.sync(env, user, body);
     case "POST push": linked(); return lib.push(env, user);
@@ -58,10 +62,11 @@ async function route(request, env) {
         env.DB.prepare("UPDATE users SET discogs_id = NULL, discogs_username = NULL, discogs_token = NULL, sync_state = NULL, synced_at = NULL WHERE id = ?").bind(user.id),
         env.DB.prepare("UPDATE items SET on_discogs = 0, instance_id = NULL, folder_id = NULL WHERE user_id = ?").bind(user.id),
       ]);
+      await log(env, user.id, "unlink");
       return json({ ok: true });
     case "DELETE account":
       await env.DB.batch(
-        ["items", "notes", "plays", "sessions", "oauth_requests"]
+        ["events", "items", "notes", "plays", "sessions", "oauth_requests"]
           .map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id))
           .concat(env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id)),
       );

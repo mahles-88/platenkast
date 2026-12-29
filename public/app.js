@@ -650,7 +650,8 @@ function account() {
           : [h("p", {}, "Koppel je Discogs-account om je collectie, ratings en wantlist hierheen te halen en gelijk te houden."), h("a", { class: "btn", href: "/auth/discogs" }, "Discogs koppelen")],
         me.discogs && local > 0 && h("div", { class: "notice" }, h("span", {}, `${count(local, "plaat staat", "platen staan")} alleen hier.`), btn("Ook op Discogs zetten", act(runPush))),
       ),
-      h("section", {}, h("h2", {}, "Je gegevens"), h("p", {}, me.email ? `Je logt in met ${me.email}.` : "Je logt in met Discogs."), h("a", { class: "btn quiet", href: "/api/export" }, "Download als CSV")),
+      me.admin && h("section", {}, h("h2", {}, "Beheer"), h("p", {}, "Alle gebruikers en wat ze in de app doen."), h("a", { class: "btn", href: "#/beheer" }, "Beheer openen")),
+      h("section", {}, h("h2", {}, "Je gegevens"), h("p", {}, me.email ? `Je logt in met ${me.email}.` : "Je logt in met Discogs.", " De beheerder van Platenkast kan je naam, e-mailadres en je activiteit van de laatste 90 dagen zien, niet je notities of wachtwoord."), h("a", { class: "btn quiet", href: "/api/export" }, "Download als CSV")),
       h(
         "section",
         {},
@@ -663,6 +664,100 @@ function account() {
         }), "danger")),
       ),
     ),
+  ];
+}
+
+/* Beheer: alleen voor de beheerder; de server controleert dat bij elk verzoek. */
+const DID = {
+  signup: "maakte een account", login: "logde in", link: "koppelde Discogs", unlink: "ontkoppelde Discogs", sync: "werkte bij met Discogs",
+  add: "voegde toe", want: "zette op de wantlist", remove: "verwijderde", unwant: "haalde van de wantlist", unrate: "wiste de rating van",
+  play: "draaide", unplay: "maakte een draaibeurt ongedaan van", photo: "zocht met een foto", export: "downloadde de collectie",
+};
+const didWhat = (type) => DID[type] ?? (type.startsWith("rate") ? `gaf ${count(Number(type.slice(4)), "ster", "sterren")} aan` : type);
+const clock = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit" });
+const moment = (t) => `${day.format(t)} om ${clock.format(t)}`;
+
+function adminScreen() {
+  const summary = h("p", { class: "lead", role: "status" }, "Laden");
+  const search = h("input", { type: "search", placeholder: "Zoek op naam, e-mail of Discogs", "aria-label": "Zoek een gebruiker" });
+  const people = h("ul", { class: "people" });
+  const feed = h("div", { class: "feed" });
+  const title = h("h2", {}, "Activiteit");
+  const all = btn("Toon iedereen", () => show(null), "quiet");
+  const more = btn("Eerdere activiteit", null, "quiet");
+  let users = [];
+  let chosen = null;
+  let next = null;
+  let lastDay = "";
+  let ticket = 0;
+
+  const drawPeople = () => {
+    const q = search.value.trim().toLowerCase();
+    const hits = users.filter((u) => `${u.name} ${u.email ?? ""} ${u.discogs ?? ""}`.toLowerCase().includes(q));
+    people.replaceChildren(...hits.map((u) => h("li", {}, h("button", { type: "button", "aria-pressed": String(u.id === chosen?.id), onclick: () => show(u.id === chosen?.id ? null : u) },
+      h("strong", {}, u.name, u.is_admin ? " (beheerder)" : ""),
+      h("span", {}, [u.email, u.discogs && `Discogs: ${u.discogs}`].filter(Boolean).join(", ")),
+      h("span", {}, [count(u.collection, "plaat", "platen"), `${u.wants} op wantlist`, `${u.plays} keer gedraaid`, u.photos > 0 && count(u.photos, "foto", "foto's")].filter(Boolean).join(", ")),
+      h("span", { class: "soft" }, `Lid sinds ${day.format(u.created_at)}. ${u.last_seen ? `Laatst gezien ${moment(u.last_seen)}.` : "Nog niet gezien sinds de meting begon."}`),
+    ))));
+    if (!hits.length) people.append(h("li", { class: "soft" }, "Niemand gevonden."));
+  };
+
+  const loadMore = async () => {
+    const mine = ticket;
+    const params = new URLSearchParams({ ...(chosen && { user: chosen.id }), ...(next && { before: next }) });
+    const data = await api("GET", `admin/events?${params}`);
+    if (mine !== ticket) return;
+    next = data.next;
+    more.hidden = !next;
+    for (const e of data.events) {
+      const date = day.format(e.created_at);
+      if (date !== lastDay) feed.append(h("h3", {}, date), h("ul"));
+      lastDay = date;
+      feed.lastElementChild.append(h("li", {}, h("time", { datetime: new Date(e.created_at).toISOString() }, clock.format(e.created_at)), h("p", {}, h("strong", {}, e.name), ` ${didWhat(e.type)}`, e.subject && (e.type === "photo" || e.type === "link" ? `: ${e.subject}` : ` ${e.subject}`))));
+    }
+    if (!feed.children.length) feed.append(h("p", { class: "soft" }, "Nog geen activiteit in de laatste 90 dagen."));
+  };
+
+  const show = (user) => {
+    chosen = user;
+    ticket++;
+    next = null;
+    lastDay = "";
+    feed.replaceChildren();
+    more.hidden = true;
+    all.hidden = !user;
+    title.textContent = user ? `Activiteit van ${user.name}` : "Activiteit";
+    drawPeople();
+    loadMore().catch((e) => toast(e.message));
+    // Op een telefoon staat de activiteit onder de lijst.
+    if (user && title.getBoundingClientRect().top > innerHeight) title.scrollIntoView({ behavior: still.matches ? "auto" : "smooth", block: "center" });
+  };
+
+  search.addEventListener("input", drawPeople);
+  more.addEventListener("click", act(loadMore));
+  const open = async () => {
+    const code = sessionStorage.getItem("beheer");
+    if (code) {
+      sessionStorage.removeItem("beheer");
+      await api("POST", "admin/claim", { code });
+      me = (await api("GET", "me")).user;
+      toast("Je bent nu beheerder");
+    }
+    if (!me.admin) return void (location.hash = "#/account");
+    users = (await api("GET", "admin/users")).users;
+    const week = (key) => users.filter((u) => u[key] > Date.now() - 7 * 864e5).length;
+    summary.textContent = `${count(users.length, "gebruiker", "gebruikers")}. In de afgelopen week ${week("last_seen") === 1 ? "was er 1" : `waren er ${week("last_seen")}`} actief en ${week("created_at") === 1 ? "kwam er 1" : `kwamen er ${week("created_at")}`} bij.`;
+    show(null);
+  };
+  open().catch((e) => { summary.textContent = e.message; });
+  more.hidden = all.hidden = true;
+  return [
+    h("h1", { class: "head" }, "Beheer"),
+    summary,
+    h("div", { class: "admin" },
+      h("section", {}, h("h2", {}, "Gebruikers"), search, people),
+      h("section", {}, h("div", { class: "head" }, title, all), feed, more)),
   ];
 }
 
@@ -985,6 +1080,12 @@ function render() {
     history.replaceState(null, "", me ? "#/account" : "#/");
     return render();
   }
+  // De code blijft bewaard tijdens het inloggen, ook via Discogs, en verdwijnt uit de adresbalk.
+  if (name === "beheer" && code) sessionStorage.setItem("beheer", code);
+  if ((name === "beheer" && code) || (me && !demo && name !== "beheer" && sessionStorage.getItem("beheer"))) {
+    history.replaceState(null, "", "#/beheer");
+    return render();
+  }
   if (name === "voorbeeld") {
     if (!me) {
       demo = createDemo();
@@ -999,11 +1100,13 @@ function render() {
     document.title = "Platenkast";
     return $app.replaceChildren(welcome());
   }
-  const current = SCREENS[name] ? name : "";
-  document.title = `${SCREENS[current][0]} | Platenkast`;
+  const beheer = name === "beheer" && !demo;
+  const current = beheer ? "account" : SCREENS[name] ? name : "";
+  const [heading, screen] = beheer ? ["Beheer", adminScreen] : SCREENS[current];
+  document.title = `${heading} | Platenkast`;
   $app.replaceChildren(
     h("header", { class: "bar" }, h("a", { class: "brand", href: "#/" }, "Platenkast"), h("nav", { "aria-label": "Hoofdmenu" }, Object.entries(SCREENS).map(([key, [text]]) => h("a", { href: `#/${key}`, "aria-current": key === current && "page" }, text)))),
-    h("main", {}, h("p", { id: "sync", class: "notice", role: "status", hidden: !syncing }, syncing ?? ""), demo && h("p", { class: "soft" }, "Voorbeeldkast, er wordt niets bewaard."), SCREENS[current][1]()),
+    h("main", {}, h("p", { id: "sync", class: "notice", role: "status", hidden: !syncing }, syncing ?? ""), demo && h("p", { class: "soft" }, "Voorbeeldkast, er wordt niets bewaard."), screen()),
     h("footer", { class: "legal" }, h("p", {}, "Gegevens geleverd door Discogs. ", LEGAL)),
   );
 }

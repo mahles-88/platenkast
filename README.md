@@ -24,7 +24,8 @@ Tests: `npm test`. Lokaal met de echte Discogs: kopieer `.env.example` naar `.en
 2. Voeg onder Storage een Turso-database toe en verbind die met het project (`TURSO_DATABASE_URL` en `TURSO_AUTH_TOKEN`).
 3. Maak een app op https://www.discogs.com/settings/developers en zet `DISCOGS_KEY` en `DISCOGS_SECRET` als environment variables.
 4. Zet `TOKEN_KEY` (`openssl rand -base64 32`). Verander die later niet: gekoppelde accounts moeten dan opnieuw koppelen.
-5. Deploy. De build voert de migraties uit.
+5. Zet `ADMIN_CODE_HASH`: de SHA-256 van een lange willekeurige code. Open ingelogd `/#/beheer/CODE` om beheerder te worden. Dat kan één keer.
+6. Deploy. De build voert de migraties uit.
 
 ## Opbouw
 
@@ -32,6 +33,7 @@ Tests: `npm test`. Lokaal met de echte Discogs: kopieer `.env.example` naar `.en
 - `public/`: de interface, zonder framework of buildstap
 - `public/previews.js`: zoekt fragmenten bij Apple, vanuit de browser van de bezoeker
 - `public/shelf.js`: het 3D-schap, met CSS-transforms op gewoon horizontaal scrollen
+- `src/admin.js`: beheerpagina en activiteiten (90 dagen bewaard)
 - `migrations/`: databaseschema
 - `scripts/mock-discogs.js`: de nagebootste Discogs voor demo en tests
 

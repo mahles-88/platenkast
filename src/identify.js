@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { HttpError, json } from "./http.js";
+import { log } from "./admin.js";
 import { limit } from "./auth.js";
 import { client } from "./discogs.js";
 import { toResult } from "./library.js";
@@ -81,5 +82,6 @@ export async function identify(env, user, body) {
     const q = `${g.artist} ${g.title}`.trim();
     if (q) await find({ q }, guesses.length > 1 ? 8 : 20);
   }
+  await log(env, user.id, "photo", first ? `${first.artist} - ${first.title}` : null);
   return json({ q: first ? `${first.artist} ${first.title}`.trim() : "", results: [...found.values()] });
 }

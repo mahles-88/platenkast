@@ -1,7 +1,9 @@
 import { HttpError, json } from "./http.js";
 import { client, toItem } from "./discogs.js";
+import { log } from "./admin.js";
 
 const COLUMNS = ["artist", "title", "year", "format", "label", "catno", "genres", "styles", "thumb", "cover"];
+const nameOf = (i) => `${i.artist} - ${i.title}`;
 const syncRun = (user) => (user.sync_state ? JSON.parse(user.sync_state).run : null);
 
 function releaseId(value) {
@@ -62,8 +64,9 @@ export async function addItem(env, user, body) {
   // Gekocht: van de wantlist af.
   if (list === "collection") {
     const want = await env.DB.prepare("SELECT * FROM items WHERE user_id = ? AND release_id = ? AND list = 'wants'").bind(user.id, id).first();
-    if (want) await removeItem(env, user, want.id);
+    if (want) await drop(env, user, want);
   }
+  await log(env, user.id, list === "wants" ? "want" : "add", nameOf(item));
   return json({ id: row.id }, 201);
 }
 
@@ -73,18 +76,29 @@ export async function rateItem(env, user, itemId, body) {
   if (item.list !== "collection") throw new HttpError(400, "rating", "Je kunt alleen platen in je collectie raten.");
   if (item.on_discogs) await (await client(env, user)).rate(item, rating);
   await env.DB.prepare("UPDATE items SET rating = ? WHERE id = ?").bind(rating, item.id).run();
+  await log(env, user.id, rating ? `rate${rating}` : "unrate", nameOf(item));
   return json({ rating });
 }
 
-export async function removeItem(env, user, itemId) {
-  const item = await findItem(env, user, itemId);
+async function drop(env, user, item) {
   if (item.on_discogs) {
     const api = await client(env, user);
     await (item.list === "wants" ? api.removeFromWants(item.release_id) : api.removeFromCollection(item));
   }
   await env.DB.prepare("DELETE FROM items WHERE id = ?").bind(item.id).run();
+}
+
+export async function removeItem(env, user, itemId) {
+  const item = await findItem(env, user, itemId);
+  await drop(env, user, item);
+  await log(env, user.id, item.list === "wants" ? "unwant" : "remove", nameOf(item));
   return json({ ok: true });
 }
+
+const titleOf = async (env, user, id) => {
+  const item = await env.DB.prepare("SELECT artist, title FROM items WHERE user_id = ? AND release_id = ? LIMIT 1").bind(user.id, releaseId(id)).first();
+  return item && nameOf(item);
+};
 
 export async function saveNote(env, user, id, body) {
   const text = String(body.note ?? "").trim().slice(0, 5000);
@@ -97,6 +111,7 @@ export async function saveNote(env, user, id, body) {
 
 export async function addPlay(env, user, id) {
   await env.DB.prepare("INSERT INTO plays VALUES (?, ?, ?, ?)").bind(crypto.randomUUID(), user.id, releaseId(id), Date.now()).run();
+  await log(env, user.id, "play", await titleOf(env, user, id));
   return json({ ok: true }, 201);
 }
 
@@ -111,6 +126,7 @@ export async function undoPlay(env, user, id) {
   )
     .bind(user.id, releaseId(id))
     .run();
+  await log(env, user.id, "unplay", await titleOf(env, user, id));
   return json({ ok: true });
 }
 
@@ -203,6 +219,7 @@ export async function sync(env, user, body) {
     ),
   );
   await env.DB.batch(statements);
+  if (!next) await log(env, user.id, "sync");
   return json({ run, done: !next, list, page, pages });
 }
 

@@ -196,6 +196,20 @@ dialog[open] { height: min(48rem, 100dvh - 2rem); }
 .door { padding: clamp(1.5rem, 5vw, 4.5rem); display: grid; align-content: center; gap: 1.2rem; justify-items: stretch; max-width: 36rem; }
 .door form { display: grid; gap: .9rem; }
 .demo-link { justify-self: center; font-weight: 600; }
+.admin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem clamp(1.5rem, 5vw, 4rem); margin-top: 1.8rem; align-items: start; }
+.admin h2 { margin-bottom: .8rem; }
+.admin .btn { white-space: nowrap; }
+.admin .head { margin: 0; min-height: 3.7rem; align-items: start; }
+.people, .feed ul { list-style: none; }
+.people { margin-top: .8rem; }
+.people button { display: grid; gap: .1rem; width: 100%; padding: .8rem; border: 0; border-bottom: 2px solid var(--mid); background: none; text-align: left; overflow-wrap: anywhere; }
+.people button:hover, .people [aria-pressed="true"] { background: var(--white); }
+.people [aria-pressed="true"] { border-color: var(--accent); }
+.feed h3 { margin: 1.2rem 0 .4rem; font-size: 1rem; }
+.feed h3:first-child { margin-top: 0; }
+.feed li { display: grid; grid-template-columns: 3.4rem 1fr; padding: .3rem 0; overflow-wrap: anywhere; }
+.feed time { color: var(--soft); }
+.feed + .btn { margin-top: 1.2rem; }
 .legal { font-size: .85rem; color: var(--soft); }
 footer.legal { padding: 0 clamp(1rem, 4vw, 3rem) 2rem; }
 
@@ -226,6 +240,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .caption { min-height: 7rem; margin-top: 0; }
   .caption .open { font-size: 1.4rem; }
   .switch button { min-height: 2.6rem; }
+  .admin { grid-template-columns: minmax(0, 1fr); }
   dialog { width: 100vw; max-width: none; max-height: none; margin: 0; border-radius: 0; overscroll-behavior: contain; }
   dialog[open] { height: 100dvh; }
   .close { position: fixed; z-index: 3; top: calc(.8rem + env(safe-area-inset-top)); right: .8rem; }
