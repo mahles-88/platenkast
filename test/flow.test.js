@@ -127,6 +127,11 @@ test("alleen met Discogs: account ontstaat vanzelf", async () => {
   await b.go("GET", await b.startOauth());
   assert.equal((await b.api("GET", "me")).user.discogs, "demo_digger");
   assert.equal((await b.api("DELETE", "discogs")).error, "only_login");
+  await b.sync();
+  await b.api("POST", "admin/claim", { code: "demo-code" });
+  const [me] = (await b.api("GET", "admin/users")).users.filter((u) => u.discogs);
+  assert.deepEqual([me.value_min, me.value_median, me.value_max], ["€181.40", "€312.75", "€540.00"]);
+  await b.api("DELETE", "account"); // de beheerlink is daarna weer vrij
 });
 
 test("inlogpogingen zijn begrensd", async () => {

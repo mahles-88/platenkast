@@ -219,8 +219,21 @@ export async function sync(env, user, body) {
     ),
   );
   await env.DB.batch(statements);
-  if (!next) await log(env, user.id, "sync");
+  if (!next) {
+    await log(env, user.id, "sync");
+    // Lukt de waarde niet, dan is het synchroniseren zelf wel gelukt.
+    await value(env, user).catch((e) => console.error("value", e.message));
+  }
   return json({ run, done: !next, list, page, pages });
+}
+
+/** Vraagt de waarde op bij Discogs, dat die alleen aan de eigenaar geeft, en bewaart haar. */
+export async function value(env, user) {
+  const v = await (await client(env, user)).value();
+  await env.DB.prepare("UPDATE users SET value_min = ?, value_median = ?, value_max = ?, value_at = ? WHERE id = ? AND discogs_id IS NOT NULL")
+    .bind(v.minimum, v.median, v.maximum, Date.now(), user.id)
+    .run();
+  return v;
 }
 
 /** Zet platen die alleen hier staan ook op Discogs, in porties van tien. */

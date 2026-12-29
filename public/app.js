@@ -71,6 +71,8 @@ const act = (fn) => async (event) => {
 };
 
 const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR" });
+// Discogs schrijft bedragen als "€1,234.56".
+const money = (text) => (/^€[\d,]+(\.\d+)?$/.test(text ?? "") ? euro.format(Number(text.replace(/[€,]/g, ""))) : text);
 const day = new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "long", year: "numeric" });
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const btn = (text, onclick, kind = "") => h("button", { type: "button", class: `btn ${kind}`, onclick }, text);
@@ -600,7 +602,7 @@ function stats() {
   const avg = rated.length && (rated.reduce((n, i) => n + i.rating, 0) / rated.length).toLocaleString("nl-NL", { maximumFractionDigits: 1 });
   const value = h("p", { class: "lead" });
   if (me.discogs)
-    api("GET", "value").then((v) => { if (v.median) value.textContent = `Volgens Discogs is je collectie ongeveer ${v.median} waard, tussen ${v.minimum} en ${v.maximum}.`; }).catch(() => {});
+    api("GET", "value").then((v) => { if (v.median) value.textContent = `Volgens Discogs is je collectie ongeveer ${money(v.median)} waard, tussen ${money(v.minimum)} en ${money(v.maximum)}.`; }).catch(() => {});
   const history = h("section", { class: "history" });
   api("GET", "plays").then(({ plays: log }) => {
     const known = new Map(mine.map((i) => [i.release_id, i]));
@@ -658,7 +660,7 @@ function account() {
         me.discogs && local > 0 && h("div", { class: "notice" }, h("span", {}, `${count(local, "plaat staat", "platen staan")} alleen hier.`), btn("Ook op Discogs zetten", act(runPush))),
       ),
       me.admin && h("section", {}, h("h2", {}, "Beheer"), h("p", {}, "Alle gebruikers en wat ze in de app doen."), h("a", { class: "btn", href: "#/beheer" }, "Beheer openen")),
-      h("section", {}, h("h2", {}, "Je gegevens"), h("p", {}, me.email ? `Je logt in met ${me.email}.` : "Je logt in met Discogs.", " De beheerder van Platenkast kan je naam, e-mailadres en je activiteit van de laatste 90 dagen zien, niet je notities of wachtwoord."), h("a", { class: "btn quiet", href: "/api/export" }, "Download als CSV")),
+      h("section", {}, h("h2", {}, "Je gegevens"), h("p", {}, me.email ? `Je logt in met ${me.email}.` : "Je logt in met Discogs.", " De beheerder van Platenkast kan je naam, e-mailadres, de waarde van je collectie volgens Discogs en je activiteit van de laatste 90 dagen zien, niet je notities of wachtwoord."), h("a", { class: "btn quiet", href: "/api/export" }, "Download als CSV")),
       h(
         "section",
         {},
@@ -705,6 +707,7 @@ function adminScreen() {
       h("strong", {}, u.name, u.is_admin ? " (beheerder)" : ""),
       h("span", {}, [u.email, u.discogs && `Discogs: ${u.discogs}`].filter(Boolean).join(", ")),
       h("span", {}, [count(u.collection, "plaat", "platen"), `${u.wants} op wantlist`, `${u.plays} keer gedraaid`, u.photos > 0 && count(u.photos, "foto", "foto's")].filter(Boolean).join(", ")),
+      h("span", {}, u.value_median ? [h("b", {}, `Ongeveer ${money(u.value_median)} waard`), `, tussen ${money(u.value_min)} en ${money(u.value_max)} (${day.format(u.value_at)})`] : u.discogs ? "Waarde volgt na de volgende keer bijwerken met Discogs" : "Waarde onbekend, geen Discogs gekoppeld"),
       h("span", { class: "soft" }, `Lid sinds ${day.format(u.created_at)}. ${u.last_seen ? `Laatst gezien ${moment(u.last_seen)}.` : "Nog niet gezien sinds de meting begon."}`),
     ))));
     if (!hits.length) people.append(h("li", { class: "soft" }, "Niemand gevonden."));

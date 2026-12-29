@@ -4,7 +4,6 @@ import * as auth from "./auth.js";
 import * as lib from "./library.js";
 import { admin, log, seen } from "./admin.js";
 import { identify, photosLeft, PER_MONTH } from "./identify.js";
-import { client } from "./discogs.js";
 
 async function route(request, env) {
   const url = new URL(request.url);
@@ -52,14 +51,14 @@ async function route(request, env) {
     case "DELETE releases/:id/plays": return lib.undoPlay(env, user, id);
     case "GET plays": return lib.listPlays(env, user);
     case "GET export": await log(env, user.id, "export"); return lib.exportCsv(env, user);
-    case "GET value": linked(); return json(await (await client(env, user)).value());
+    case "GET value": linked(); return json(await lib.value(env, user));
     case "POST sync": linked(); return lib.sync(env, user, body);
     case "POST push": linked(); return lib.push(env, user);
     case "DELETE discogs":
       linked();
       if (!user.email) throw new HttpError(400, "only_login", "Discogs is je enige manier om in te loggen. Verwijder je account als je wilt stoppen.");
       await env.DB.batch([
-        env.DB.prepare("UPDATE users SET discogs_id = NULL, discogs_username = NULL, discogs_token = NULL, sync_state = NULL, synced_at = NULL WHERE id = ?").bind(user.id),
+        env.DB.prepare("UPDATE users SET discogs_id = NULL, discogs_username = NULL, discogs_token = NULL, sync_state = NULL, synced_at = NULL, value_min = NULL, value_median = NULL, value_max = NULL, value_at = NULL WHERE id = ?").bind(user.id),
         env.DB.prepare("UPDATE items SET on_discogs = 0, instance_id = NULL, folder_id = NULL WHERE user_id = ?").bind(user.id),
       ]);
       await log(env, user.id, "unlink");

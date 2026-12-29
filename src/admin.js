@@ -34,7 +34,7 @@ async function claim(env, user, body) {
 
 async function users(env) {
   const { results } = await env.DB.prepare(
-    `SELECT u.id, u.name, u.email, u.discogs_username AS discogs, u.created_at, u.last_seen, u.synced_at, u.is_admin,
+    `SELECT u.id, u.name, u.email, u.discogs_username AS discogs, u.created_at, u.last_seen, u.synced_at, u.is_admin, u.value_min, u.value_median, u.value_max, u.value_at,
        (SELECT COUNT(*) FROM items i WHERE i.user_id = u.id AND i.list = 'collection') AS collection,
        (SELECT COUNT(*) FROM items i WHERE i.user_id = u.id AND i.list = 'wants') AS wants,
        (SELECT COUNT(*) FROM plays p WHERE p.user_id = u.id) AS plays,
