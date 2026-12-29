@@ -1,0 +1,696 @@
+const $app = document.getElementById("app");
+const $record = document.getElementById("record");
+const $toast = document.getElementById("toast");
+
+/* Hulpfuncties. Tekst gaat altijd via DOM-nodes, nooit via innerHTML. */
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "class") el.className = v;
+    else if (k === "value" || k === "checked") el[k] = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  el.append(...children.flat(9).filter((c) => c != null && c !== false));
+  return el;
+}
+
+async function api(method, path, body) {
+  let res;
+  try {
+    res = await fetch(`/api/${path}`, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
+    });
+  } catch {
+    throw new Error("Geen verbinding. Controleer je internet en probeer het opnieuw.");
+  }
+  const data = await res.json().catch(() => ({ message: "De server gaf een onleesbaar antwoord." }));
+  if (res.ok) return data;
+  if (data.error === "session") {
+    me = null;
+    $record.close();
+    render();
+  }
+  throw Object.assign(new Error(data.message), { code: data.error });
+}
+
+let toastTimer;
+function toast(text) {
+  $toast.textContent = text;
+  // Als popover staat de melding ook boven een open plaat.
+  $toast.popover = "manual";
+  $toast.hidePopover();
+  $toast.showPopover();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    $toast.hidePopover();
+    $toast.textContent = "";
+  }, 4500);
+}
+
+/** Voert een knopactie uit, blokkeert dubbelklikken en toont fouten. */
+const act = (fn) => async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await fn();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    button.disabled = false;
+  }
+};
+
+const euro = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR" });
+const day = new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "long", year: "numeric" });
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const btn = (text, onclick, kind = "") => h("button", { type: "button", class: `btn ${kind}`, onclick }, text);
+
+function star(on) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", on ? "star on" : "star");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z");
+  svg.append(path);
+  return svg;
+}
+
+function cover(item, big) {
+  const src = big ? item.cover || item.thumb : item.thumb || item.cover;
+  const blank = () => h("span", { class: "cover" }, item.title);
+  if (!src) return blank();
+  const img = h("img", { class: "cover", src, alt: "", loading: "lazy" });
+  img.addEventListener("error", () => img.replaceWith(blank()), { once: true });
+  return img;
+}
+
+/* Toestand */
+let me = null;
+let items = [];
+let syncing = null;
+const filters = { q: "", format: "", genre: "", decade: "", sort: "added" };
+let lastSearch = { q: "", page: 1, pages: 0, results: null };
+let stopCamera = () => {};
+
+const collection = () => items.filter((i) => i.list === "collection");
+const wants = () => items.filter((i) => i.list === "wants");
+const localOnly = () => items.filter((i) => !i.on_discogs);
+const decade = (i) => (i.year ? `${Math.floor(i.year / 10) * 10}` : "");
+const formatName = (i) => (i.format ?? "").split(",")[0];
+
+async function load() {
+  items = (await api("GET", "items")).items;
+}
+
+const route = () => location.hash.replace(/^#\/?/, "").split("/");
+
+/* Synchroniseren */
+async function runSync() {
+  if (syncing) return;
+  syncing = "Discogs ophalen";
+  showSync();
+  try {
+    let step = {};
+    while (!step.done) {
+      try {
+        step = await api("POST", "sync", { run: step.run });
+        syncing = `${step.list === "wants" ? "Wantlist" : "Collectie"} ophalen, pagina ${step.page} van ${step.pages}`;
+      } catch (e) {
+        if (e.code !== "rate_limit") throw e;
+        syncing = "Discogs vraagt om een minuut pauze, daarna gaan we verder";
+        showSync();
+        await new Promise((r) => setTimeout(r, 61_000));
+      }
+      showSync();
+    }
+    me = (await api("GET", "me")).user;
+    await load();
+  } catch (e) {
+    if (e.code !== "sync_replaced") toast(e.message);
+  }
+  syncing = null;
+  // Niet hertekenen terwijl iemand zoekt of typt.
+  if (route()[0] !== "toevoegen") render();
+  else showSync();
+}
+
+function showSync() {
+  const el = document.getElementById("sync");
+  if (!el) return;
+  el.textContent = syncing ?? "";
+  el.hidden = !syncing;
+}
+
+async function runPush() {
+  let left = Infinity;
+  while (left) {
+    const before = left;
+    left = (await api("POST", "push")).left;
+    if (left >= before) break;
+  }
+  await load();
+  render();
+  toast("Je platen staan nu ook op Discogs");
+}
+
+/* Schermen */
+const LEGAL = "Deze app gebruikt de API van Discogs, maar is niet verbonden aan, gesponsord of goedgekeurd door Discogs. ‘Discogs’ is een handelsmerk van Zink Media, LLC.";
+
+const MESSAGES = {
+  denied: "Je hebt de toegang bij Discogs niet goedgekeurd. Er is niets gewijzigd.",
+  expired: "De aanmelding bij Discogs is verlopen. Probeer het opnieuw.",
+  taken: "Dit Discogs-account is al aan een ander account gekoppeld. Log in met Discogs om dat te openen.",
+  other: "Er is al een ander Discogs-account gekoppeld. Ontkoppel dat eerst.",
+  not_configured: "De Discogs-sleutels zijn nog niet ingesteld op deze server.",
+  discogs_down: "Discogs is niet bereikbaar. Probeer het zo nog eens.",
+  rate_limit: "Discogs krijgt nu te veel verzoeken. Wacht een minuut.",
+  too_many: "Te veel pogingen. Probeer het over een kwartier opnieuw.",
+};
+
+function welcome() {
+  let mode = "login";
+  const error = h("p", { class: "error", role: "alert" });
+  const name = h("label", { hidden: true }, "Naam", h("input", { name: "name", autocomplete: "nickname", maxlength: 60 }));
+  const password = h("input", { name: "password", type: "password", required: true, autocomplete: "current-password" });
+  const hint = h("span", { class: "soft", hidden: true }, "Minstens 10 tekens");
+  const submit = h("button", { class: "btn quiet" }, "Inloggen");
+  const swap = h("button", { type: "button", class: "link" }, "Nog geen account? Maak er een");
+  swap.addEventListener("click", () => {
+    mode = mode === "login" ? "signup" : "login";
+    const fresh = mode === "signup";
+    name.hidden = hint.hidden = !fresh;
+    password.autocomplete = fresh ? "new-password" : "current-password";
+    submit.textContent = fresh ? "Account maken" : "Inloggen";
+    swap.textContent = fresh ? "Heb je al een account? Log in" : "Nog geen account? Maak er een";
+    error.textContent = "";
+  });
+  const form = h(
+    "form",
+    {
+      onsubmit: async (e) => {
+        e.preventDefault();
+        submit.disabled = true;
+        error.textContent = "";
+        try {
+          await api("POST", mode, Object.fromEntries(new FormData(form)));
+          await start();
+        } catch (err) {
+          error.textContent = err.message;
+        }
+        submit.disabled = false;
+      },
+    },
+    name,
+    h("label", {}, "E-mailadres", h("input", { name: "email", type: "email", required: true, autocomplete: "email" })),
+    h("label", {}, "Wachtwoord", password, hint),
+    error,
+    submit,
+  );
+  return h(
+    "div",
+    { class: "welcome" },
+    h(
+      "section",
+      { class: "poster" },
+      h("h1", {}, "Je platenkast, overal bij je"),
+      h("div", { class: "sleeve", "aria-hidden": "true" }, h("div", { class: "disc" }), h("div", { class: "front" }, "Platenkast")),
+    ),
+    h(
+      "main",
+      { class: "door" },
+      h("p", { class: "lead" }, "Blader door je collectie, geef sterren en houd bij wat je draait."),
+      h("a", { class: "btn", href: "/auth/discogs" }, "Inloggen met Discogs"),
+      h("p", { class: "soft" }, "Of gebruik je e-mailadres. Discogs koppelen kan ook later."),
+      form,
+      swap,
+      h("p", { class: "legal" }, LEGAL),
+    ),
+  );
+}
+
+function tile(item) {
+  return h(
+    "li",
+    {},
+    h(
+      "button",
+      { type: "button", onclick: () => openRecord(item) },
+      cover(item),
+      h("strong", {}, item.title),
+      h("span", { class: "soft" }, item.artist),
+      item.rating > 0 && h("span", { class: "mini", role: "img", "aria-label": `${item.rating} van 5 sterren` }, [1, 2, 3, 4, 5].map((n) => star(n <= item.rating))),
+    ),
+  );
+}
+
+const SORTS = {
+  added: ["Laatst toegevoegd", (a, b) => b.added_at - a.added_at],
+  artist: ["Artiest", (a, b) => a.artist.replace(/^the /i, "").localeCompare(b.artist.replace(/^the /i, ""), "nl") || (a.year ?? 0) - (b.year ?? 0)],
+  title: ["Titel", (a, b) => a.title.localeCompare(b.title, "nl")],
+  year: ["Jaar", (a, b) => (a.year ?? 9999) - (b.year ?? 9999)],
+  rating: ["Hoogste rating", (a, b) => b.rating - a.rating],
+  dusty: ["Langst niet gedraaid", (a, b) => (a.last_played ?? 0) - (b.last_played ?? 0)],
+};
+
+function filtered() {
+  const words = filters.q.toLowerCase().split(/\s+/).filter(Boolean);
+  return collection()
+    .filter((i) => {
+      const text = [i.artist, i.title, i.label, i.catno, i.year, i.note, ...i.styles].join(" ").toLowerCase();
+      return (
+        words.every((w) => text.includes(w)) &&
+        (!filters.format || formatName(i) === filters.format) &&
+        (!filters.genre || i.genres.includes(filters.genre)) &&
+        (!filters.decade || decade(i) === filters.decade)
+      );
+    })
+    .sort(SORTS[filters.sort][1]);
+}
+
+function picker(key, label, options) {
+  return h(
+    "select",
+    { "aria-label": label, onchange: (e) => { filters[key] = e.target.value; drawCrate(); } },
+    options.map(([value, text]) => h("option", { value, selected: filters[key] === value }, text)),
+  );
+}
+
+function drawCrate() {
+  const crate = document.getElementById("crate");
+  if (!crate) return;
+  const list = filtered();
+  crate.replaceChildren(...list.map(tile));
+  document.getElementById("nothing").hidden = list.length > 0;
+}
+
+function library() {
+  const mine = collection();
+  if (!mine.length)
+    return [
+      h("h1", {}, "Je collectie"),
+      h(
+        "div",
+        { class: "empty" },
+        h("p", { class: "lead" }, me.discogs ? "Er staan nog geen platen in je collectie op Discogs. Zoek je eerste plaat op." : "Zoek je eerste plaat op, of koppel Discogs om je hele collectie in één keer binnen te halen."),
+        h("div", { class: "actions" }, h("a", { class: "btn", href: "#/toevoegen" }, "Plaat toevoegen"), !me.discogs && h("a", { class: "btn quiet", href: "/auth/discogs" }, "Discogs koppelen")),
+      ),
+    ];
+  const uniq = (fn) => [...new Set(mine.flatMap(fn).filter(Boolean))].sort((a, b) => a.localeCompare(b, "nl"));
+  const choice = (all, list, suffix = "") => [["", all], ...list.map((v) => [v, suffix ? `${suffix} ${v}` : v])];
+  for (const [key, list] of [["format", uniq(formatName)], ["genre", uniq((i) => i.genres)], ["decade", uniq(decade)]])
+    if (!list.includes(filters[key])) filters[key] = "";
+  const page = [
+    h(
+      "div",
+      { class: "head" },
+      h("div", {}, h("h1", {}, "Je collectie"), h("p", { class: "soft" }, count(mine.length, "plaat", "platen"))),
+      btn("Kies een plaat voor me", () => {
+        const list = filtered();
+        if (list.length) openRecord(list[Math.floor(Math.random() * list.length)]);
+        else toast("Geen plaat past bij deze filters");
+      }, "pink"),
+    ),
+    h(
+      "div",
+      { class: "filters" },
+      h("input", { type: "search", placeholder: "Zoek in je collectie", "aria-label": "Zoek in je collectie", value: filters.q, oninput: (e) => { filters.q = e.target.value; drawCrate(); } }),
+      picker("format", "Formaat", choice("Alle formaten", uniq(formatName))),
+      picker("genre", "Genre", choice("Alle genres", uniq((i) => i.genres))),
+      picker("decade", "Decennium", choice("Alle jaren", uniq(decade), "Jaren")),
+      picker("sort", "Sorteren", Object.entries(SORTS).map(([k, [text]]) => [k, text])),
+    ),
+    h("p", { id: "nothing", class: "lead", hidden: true }, "Geen platen gevonden. Pas je zoekopdracht of filters aan."),
+    h("ul", { id: "crate", class: "crate" }),
+  ];
+  queueMicrotask(drawCrate);
+  return page;
+}
+
+function wantlist() {
+  const list = wants();
+  return [
+    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Wantlist"), h("p", { class: "soft" }, count(list.length, "plaat", "platen")))),
+    list.length
+      ? h("ul", { class: "crate" }, list.map(tile))
+      : h("div", { class: "empty" }, h("p", { class: "lead" }, "Kom je iets tegen dat je wilt hebben? Zoek het op en zet het op je wantlist."), h("a", { class: "btn", href: "#/toevoegen" }, "Plaat zoeken")),
+  ];
+}
+
+async function add(release_id, list) {
+  await api("POST", "items", { release_id, list });
+  await load();
+  toast(list === "wants" ? "Op je wantlist gezet" : "Toegevoegd aan je collectie");
+}
+
+function resultRow(r) {
+  const li = h("li");
+  const draw = () => {
+    const owned = collection().filter((i) => i.release_id === r.release_id);
+    const wanted = wants().some((i) => i.release_id === r.release_id);
+    const addTo = (list) => act(async () => { await add(r.release_id, list); draw(); });
+    li.replaceChildren(
+      cover(r),
+      h(
+        "div",
+        {},
+        h("button", { type: "button", class: "link open", onclick: () => openRecord(owned[0] ?? r) }, r.title),
+        h("p", { class: "soft" }, [r.year, r.country, r.format, r.label, r.catno].filter(Boolean).join(", ")),
+        owned.length > 0 && h("p", {}, h("strong", {}, owned.length === 1 ? "In je collectie" : `${owned.length} keer in je collectie`)),
+      ),
+      h(
+        "div",
+        { class: "actions" },
+        btn(owned.length ? "Nog een exemplaar" : "Toevoegen", addTo("collection"), owned.length ? "quiet" : ""),
+        !owned.length && (wanted ? h("span", { class: "soft" }, "Op je wantlist") : btn("Wantlist", addTo("wants"), "quiet")),
+      ),
+    );
+  };
+  draw();
+  return li;
+}
+
+function addScreen() {
+  const results = h("ul", { class: "results" });
+  const status = h("p", { class: "lead" });
+  const more = btn("Meer resultaten", null, "quiet");
+  const input = h("input", { type: "search", name: "q", required: true, placeholder: "Artiest, titel, catalogusnummer of barcode", "aria-label": "Zoek op Discogs", value: lastSearch.q });
+  const video = h("video", { hidden: true, playsinline: true, muted: true });
+  let latest = 0;
+
+  const draw = () => {
+    results.replaceChildren(...(lastSearch.results ?? []).map(resultRow));
+    more.hidden = lastSearch.page >= lastSearch.pages;
+    status.textContent = lastSearch.results && !lastSearch.results.length ? "Niets gevonden. Probeer alleen de artiest, of het nummer op de rug van de hoes." : "";
+  };
+  const find = async (q, page) => {
+    const ticket = ++latest;
+    status.textContent = "Zoeken";
+    try {
+      const data = await api("GET", `search?${new URLSearchParams({ q, page })}`);
+      if (ticket !== latest) return;
+      lastSearch = { q, page, pages: data.pages, results: page > 1 ? [...lastSearch.results, ...data.results] : data.results };
+      draw();
+    } catch (e) {
+      if (ticket === latest) status.textContent = e.message;
+    }
+  };
+  more.addEventListener("click", act(() => find(lastSearch.q, lastSearch.page + 1)));
+
+  const scan = async () => {
+    stopCamera();
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }).catch(() => {
+      throw new Error("Geen toegang tot de camera. Typ het nummer onder de barcode in.");
+    });
+    let live = true;
+    stopCamera = () => { live = false; stream.getTracks().forEach((t) => t.stop()); video.hidden = true; };
+    if (!video.isConnected) return stopCamera();
+    video.srcObject = stream;
+    video.hidden = false;
+    await video.play();
+    const detector = new BarcodeDetector({ formats: ["ean_13", "upc_a", "ean_8", "upc_e"] });
+    const look = async () => {
+      if (!live) return;
+      const [hit] = await detector.detect(video).catch(() => []);
+      if (!live) return;
+      if (!hit) return setTimeout(look, 200);
+      stopCamera();
+      input.value = hit.rawValue;
+      find(hit.rawValue, 1);
+    };
+    look();
+  };
+
+  draw();
+  return [
+    h("h1", { class: "head" }, "Plaat toevoegen"),
+    h(
+      "form",
+      { class: "searchbar", onsubmit: (e) => { e.preventDefault(); find(input.value.trim(), 1); } },
+      input,
+      h("button", { class: "btn" }, "Zoeken"),
+      "BarcodeDetector" in window && navigator.mediaDevices && btn("Scannen", act(scan), "quiet"),
+    ),
+    video,
+    status,
+    results,
+    more,
+  ];
+}
+
+function stats() {
+  const mine = collection();
+  if (!mine.length) return [h("h1", {}, "Cijfers"), h("div", { class: "empty" }, h("p", { class: "lead" }, "Zodra er platen in je collectie staan, zie je hier wat je hebt en wat je draait."), h("a", { class: "btn", href: "#/toevoegen" }, "Plaat toevoegen"))];
+  const tally = (fn) => {
+    const m = new Map();
+    for (const i of mine) for (const k of [fn(i)].flat()) if (k) m.set(k, (m.get(k) ?? 0) + 1);
+    return [...m];
+  };
+  const top = (list, n = 8) => list.sort((a, b) => b[1] - a[1]).slice(0, n);
+  const bars = (title, rows) => {
+    const max = Math.max(...rows.map((r) => r[1]), 1);
+    return rows.length > 0 && h("section", {}, h("h2", {}, title), h("ul", { class: "bars" }, rows.map(([k, n]) => {
+      const bar = h("i");
+      bar.style.width = `${(n / max) * 100}%`;
+      return h("li", {}, h("div", {}, h("span", {}, k), h("span", {}, String(n))), bar);
+    })));
+  };
+  const rated = mine.filter((i) => i.rating);
+  const unique = [...new Map(mine.map((i) => [i.release_id, i])).values()];
+  const plays = unique.reduce((n, i) => n + i.plays, 0);
+  const never = unique.filter((i) => !i.plays).length;
+  const avg = rated.length && (rated.reduce((n, i) => n + i.rating, 0) / rated.length).toLocaleString("nl-NL", { maximumFractionDigits: 1 });
+  const value = h("p", { class: "lead" });
+  if (me.discogs)
+    api("GET", "value").then((v) => { if (v.median) value.textContent = `Volgens Discogs is je collectie ongeveer ${v.median} waard, tussen ${v.minimum} en ${v.maximum}.`; }).catch(() => {});
+  return [
+    h("h1", { class: "head" }, "Cijfers"),
+    h("p", { class: "lead" }, `Je hebt ${count(mine.length, "plaat", "platen")} en draaide er samen ${plays} keer een. ${never ? `${count(never, "plaat wacht", "platen wachten")} nog op een eerste draaibeurt.` : "Alles is minstens één keer gedraaid."}${avg ? ` Je geeft gemiddeld ${avg} sterren.` : ""}`),
+    value,
+    h(
+      "div",
+      { class: "columns" },
+      bars("Meest gedraaid", top(unique.filter((i) => i.plays).map((i) => [`${i.artist}, ${i.title}`, i.plays]))),
+      bars("Artiesten", top(tally((i) => i.artist))),
+      bars("Genres", top(tally((i) => i.genres))),
+      bars("Decennia", tally((i) => decade(i) && `Jaren ${decade(i)}`).sort((a, b) => a[0].localeCompare(b[0]))),
+      bars("Sterren", [5, 4, 3, 2, 1].map((n) => [count(n, "ster", "sterren"), mine.filter((i) => i.rating === n).length])),
+    ),
+  ];
+}
+
+function account() {
+  const local = localOnly().length;
+  return [
+    h("h1", { class: "head" }, "Account"),
+    h(
+      "div",
+      { class: "settings" },
+      h(
+        "section",
+        {},
+        h("h2", {}, "Discogs"),
+        me.discogs
+          ? [
+              h("p", {}, `Gekoppeld aan ${me.discogs}. ${me.synced_at ? `Laatst bijgewerkt op ${day.format(me.synced_at)}.` : ""} Wat je hier toevoegt, ratet of verwijdert, verandert ook op Discogs. Notities en draaibeurten blijven hier.`),
+              h("div", { class: "actions" }, btn("Nu bijwerken", act(runSync)), h("a", { class: "btn quiet", href: "/auth/discogs" }, "Opnieuw koppelen")),
+              me.email && h("button", { type: "button", class: "link", onclick: act(async () => {
+                if (!confirm("Discogs ontkoppelen? Je platen blijven hier staan.")) return;
+                await api("DELETE", "discogs");
+                await start();
+              }) }, "Discogs ontkoppelen"),
+            ]
+          : [h("p", {}, "Koppel je Discogs-account om je collectie, ratings en wantlist hierheen te halen en gelijk te houden."), h("a", { class: "btn", href: "/auth/discogs" }, "Discogs koppelen")],
+        me.discogs && local > 0 && h("div", { class: "notice" }, h("span", {}, `${count(local, "plaat staat", "platen staan")} alleen hier.`), btn("Ook op Discogs zetten", act(runPush))),
+      ),
+      h("section", {}, h("h2", {}, "Je gegevens"), h("p", {}, me.email ? `Je logt in met ${me.email}.` : "Je logt in met Discogs."), h("a", { class: "btn quiet", href: "/api/export" }, "Download als CSV")),
+      h(
+        "section",
+        {},
+        h("h2", {}, "Afsluiten"),
+        h("div", { class: "actions" }, btn("Uitloggen", act(async () => { await api("POST", "logout"); reset(); }), "quiet"), btn("Account verwijderen", act(async () => {
+          if (!confirm("Je account, notities en draaibeurten hier definitief verwijderen? Je collectie op Discogs blijft bestaan.")) return;
+          await api("DELETE", "account");
+          reset();
+          toast("Je account is verwijderd");
+        }), "danger")),
+      ),
+    ),
+  ];
+}
+
+function reset() {
+  me = null;
+  items = [];
+  lastSearch = { q: "", page: 1, pages: 0, results: null };
+  Object.assign(filters, { q: "", format: "", genre: "", decade: "", sort: "added" });
+  location.hash = "#/";
+  render();
+}
+
+/* Eén plaat. `item` is een plaat uit de kast of een zoekresultaat. */
+async function openRecord(item) {
+  const id = item.id;
+  const own = () => items.find((i) => i.id === id);
+  const inCrate = Boolean(own());
+  const close = btn("Sluiten", () => $record.close(), "quiet");
+  const extra = h("div", {}, h("p", { class: "soft" }, "Tracklist ophalen"));
+  const sleeve = h("div", { class: "sleeve" }, h("div", { class: "disc" }), cover(item, true));
+  const stage = h("div", { class: "stage" }, sleeve);
+  const info = h("div", { class: "info" }, h("div", { class: "top" }, h("div", {}, h("h2", {}, item.title), item.artist && h("p", { class: "artist" }, item.artist)), close));
+
+  if (inCrate) {
+    if (item.list === "collection") {
+      const plays = h("p", { class: "plays" });
+      const undo = h("button", { type: "button", class: "link", hidden: true, onclick: act(async () => {
+        await api("DELETE", `releases/${item.release_id}/plays`);
+        sleeve.classList.remove("playing");
+        undo.hidden = true;
+        await load();
+        drawPlays();
+      }) }, "Ongedaan maken");
+      const drawPlays = () => {
+        const i = own();
+        plays.textContent = i?.plays ? `${i.plays} keer gedraaid, laatst op ${day.format(i.last_played)}` : "Nog niet gedraaid";
+      };
+      drawPlays();
+      stage.append(plays, undo);
+
+      const rate = h("fieldset", { class: "rate" });
+      const drawRate = (focus) => {
+        const now = own()?.rating ?? 0;
+        rate.replaceChildren(
+          h("legend", {}, "Jouw rating"),
+          ...[1, 2, 3, 4, 5].map((n) => {
+            const input = h("input", { type: "radio", name: "rating", value: n, checked: now === n, "aria-label": count(n, "ster", "sterren"), onchange: () => setRating(n) });
+            if (focus && now === n) queueMicrotask(() => input.focus());
+            return h("label", {}, input, star(n <= now));
+          }),
+        );
+        clear.hidden = !now;
+      };
+      const setRating = async (n) => {
+        const i = own();
+        const before = i.rating;
+        i.rating = n;
+        drawRate(true);
+        rate.disabled = true;
+        try {
+          await api("PUT", `items/${id}/rating`, { rating: n });
+        } catch (e) {
+          i.rating = before;
+          toast(e.message);
+        }
+        rate.disabled = false;
+        drawRate(true);
+      };
+      const clear = h("button", { type: "button", class: "link", onclick: () => setRating(0) }, "Rating wissen");
+      drawRate();
+      info.append(h("div", {}, rate, clear));
+      info.append(h("div", { class: "actions" }, btn("Ik draai deze nu", act(async () => {
+        await api("POST", `releases/${item.release_id}/plays`);
+        sleeve.classList.add("playing");
+        undo.hidden = false;
+        await load();
+        drawPlays();
+      }), "pink")));
+    } else {
+      info.append(h("div", { class: "actions" }, btn("Gekocht, zet in collectie", act(async () => { await add(item.release_id, "collection"); $record.close(); }))));
+    }
+    const note = h("textarea", { rows: 3, maxlength: 5000, placeholder: "Waar gekocht, staat van de hoes, uitgeleend aan" });
+    note.value = item.note ?? "";
+    note.addEventListener("change", async () => {
+      try {
+        const saved = (await api("PUT", `releases/${item.release_id}/note`, { note: note.value })).note;
+        for (const i of items) if (i.release_id === item.release_id) i.note = saved;
+        toast("Notitie bewaard");
+      } catch (e) {
+        toast(e.message);
+      }
+    });
+    info.append(h("label", {}, "Notitie", note));
+  }
+  info.append(extra);
+  if (inCrate)
+    info.append(h("div", {}, btn(item.list === "wants" ? "Van wantlist halen" : "Uit collectie verwijderen", act(async () => {
+      if (!confirm(`‘${item.title}’ verwijderen?${item.on_discogs ? " De plaat verdwijnt ook van Discogs." : ""}`)) return;
+      await api("DELETE", `items/${id}`);
+      await load();
+      $record.close();
+      toast("Verwijderd");
+    }), "danger")));
+
+  $record.replaceChildren(h("div", { class: "record" }, stage, info));
+  $record.showModal();
+  $record.scrollTop = 0;
+
+  try {
+    const r = await api("GET", `releases/${item.release_id}`);
+    const facts = [
+      ["Uitgebracht", [r.released || r.year, r.country].filter(Boolean).join(", ")],
+      ["Formaat", r.format],
+      ["Label", [r.label, r.catno].filter(Boolean).join(", ")],
+      ["Genre", [...r.genres, ...r.styles].join(", ")],
+      ["Community", r.community.count ? `${r.community.average.toLocaleString("nl-NL")} gemiddeld uit ${count(r.community.count, "rating", "ratings")}` : ""],
+      ["Te koop", r.for_sale ? `${r.for_sale} exemplaren${r.lowest_price ? ` vanaf ${euro.format(r.lowest_price)}` : ""}` : ""],
+    ].filter(([, v]) => v);
+    extra.replaceChildren(
+      h("dl", { class: "facts" }, facts.map(([k, v]) => [h("dt", {}, k), h("dd", {}, String(v))])),
+      h("ol", { class: "tracks" }, r.tracklist.map((t) => t.type === "heading" ? h("li", { class: "heading" }, t.title) : h("li", {}, h("span", { class: "soft" }, t.position), h("span", {}, t.title), h("span", { class: "soft" }, t.duration)))),
+      h("p", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, "Bekijk op Discogs")),
+    );
+  } catch (e) {
+    extra.replaceChildren(h("p", { class: "error" }, e.message));
+  }
+}
+
+$record.addEventListener("click", (e) => e.target === $record && $record.close());
+$record.addEventListener("close", () => {
+  $record.replaceChildren();
+  if (me && route()[0] !== "toevoegen") render();
+});
+
+const SCREENS = {
+  "": ["Collectie", library],
+  toevoegen: ["Toevoegen", addScreen],
+  wantlist: ["Wantlist", wantlist],
+  cijfers: ["Cijfers", stats],
+  account: ["Account", account],
+};
+
+function render() {
+  stopCamera();
+  const [name, code] = route();
+  if (name === "melding") {
+    toast(MESSAGES[code] ?? "Inloggen met Discogs lukte niet. Probeer het opnieuw.");
+    history.replaceState(null, "", me ? "#/account" : "#/");
+    return render();
+  }
+  if (!me) {
+    document.title = "Platenkast";
+    return $app.replaceChildren(welcome());
+  }
+  const current = SCREENS[name] ? name : "";
+  document.title = `${SCREENS[current][0]} | Platenkast`;
+  $app.replaceChildren(
+    h("header", { class: "bar" }, h("a", { class: "brand", href: "#/" }, "Platenkast"), h("nav", { "aria-label": "Hoofdmenu" }, Object.entries(SCREENS).map(([key, [text]]) => h("a", { href: `#/${key}`, "aria-current": key === current && "page" }, text)))),
+    h("main", {}, h("p", { id: "sync", class: "notice", role: "status", hidden: !syncing }, syncing ?? ""), SCREENS[current][1]()),
+    h("footer", { class: "legal" }, h("p", {}, "Gegevens geleverd door Discogs. ", LEGAL)),
+  );
+}
+
+const SIX_HOURS = 6 * 60 * 60 * 1000;
+
+async function start() {
+  me = (await api("GET", "me")).user;
+  if (me) await load();
+  render();
+  if (me?.discogs && Date.now() - (me.synced_at ?? 0) > SIX_HOURS) runSync();
+}
+
+window.addEventListener("hashchange", () => { render(); scrollTo(0, 0); });
+start().catch((e) => $app.replaceChildren(h("main", {}, h("p", { class: "lead" }, e.message), btn("Opnieuw proberen", () => location.reload()))));

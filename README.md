@@ -1,0 +1,35 @@
+# Platenkast
+
+Je platencollectie in de browser. Maak een account met e-mail of log in met Discogs, blader door je kast, geef sterren, houd een wantlist bij en noteer wat je draait.
+
+- Collectie, ratings en wantlist lopen gelijk met Discogs zodra je koppelt. Notities en draaibeurten staan alleen hier.
+- Zonder koppeling werkt alles lokaal; later kun je die platen alsnog op Discogs zetten.
+
+## Proberen
+
+Geen sleutels nodig, de demo gebruikt een nagebootste Discogs met verzonnen data:
+
+    npm install
+    npm run demo
+
+Tests: `npm test`. Lokaal met de echte Discogs: kopieer `.env.example` naar `.env`, vul hem in en draai `npm run dev`.
+
+## Online zetten (Vercel)
+
+1. Koppel deze repo aan een Vercel-project.
+2. Voeg onder Storage een Turso-database toe en verbind die met het project (`TURSO_DATABASE_URL` en `TURSO_AUTH_TOKEN`).
+3. Maak een app op https://www.discogs.com/settings/developers en zet `DISCOGS_KEY` en `DISCOGS_SECRET` als environment variables.
+4. Zet `TOKEN_KEY` (`openssl rand -base64 32`). Verander die later niet: gekoppelde accounts moeten dan opnieuw koppelen.
+5. Deploy. De build voert de migraties uit.
+
+## Opbouw
+
+- `api/index.js`: de Vercel-functie, met de code in `src/`
+- `public/`: de interface, zonder framework of buildstap
+- `migrations/`: databaseschema
+- `scripts/mock-discogs.js`: de nagebootste Discogs voor demo en tests
+
+## Nog niet
+
+- E-mailadressen worden niet geverifieerd en er is geen wachtwoordherstel. Gekoppelde gebruikers kunnen altijd met Discogs inloggen.
+- Barcodes scannen werkt alleen in browsers met `BarcodeDetector`. Elders typ je het nummer in.

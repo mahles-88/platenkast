@@ -1,0 +1,137 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { startApp } from "../scripts/demo.js";
+
+let app;
+before(async () => { app = await startApp({ port: 8797, mockPort: 8798, pageSize: 5 }); });
+after(() => app?.stop());
+
+function browser() {
+  const jar = new Map();
+  const go = async (method, path, body, origin = app.url) => {
+    const res = await fetch(new URL(path, app.url), {
+      method, redirect: "manual",
+      headers: { Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; "), ...(method !== "GET" && { Origin: origin, "Content-Type": "application/json" }) },
+      body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
+    });
+    for (const c of res.headers.getSetCookie()) { const [k, v] = c.split(";")[0].split("="); v ? jar.set(k, v) : jar.delete(k); }
+    return res;
+  };
+  const api = async (method, path, body) => { const r = await go(method, `/api/${path}`, body); return { status: r.status, ...(await r.json()) }; };
+  return {
+    go, api,
+    signup: (email) => api("POST", "signup", { email, password: "lang genoeg wachtwoord", name: "Test" }),
+    startOauth: async () => {
+      const token = new URL((await go("GET", "/auth/discogs")).headers.get("location")).searchParams.get("oauth_token");
+      return `/auth/discogs/callback?oauth_token=${token}&oauth_verifier=ok`;
+    },
+    sync: async () => { let s = {}, n = 0; do { s = await api("POST", "sync", { run: s.run }); assert.equal(s.status, 200, s.message); n++; } while (!s.done); return n; },
+    items: async () => (await api("GET", "items")).items,
+  };
+}
+
+test("account, lokale collectie, koppelen, synchroniseren en gelijk houden", async () => {
+  const b = browser();
+  assert.equal((await b.api("GET", "items")).status, 401);
+  assert.equal((await b.api("POST", "signup", { email: "a@b.nl", password: "kort" })).status, 400);
+  assert.equal((await b.signup("a@b.nl")).status, 201);
+  assert.equal((await browser().signup("A@b.nl")).status, 409);
+  assert.equal((await b.go("POST", "/api/items", { release_id: 1001 }, "https://kwaad.example")).status, 403);
+
+  // Zonder Discogs: twee platen alleen lokaal, waarvan 1002 ook al op Discogs staat zonder rating.
+  assert.equal((await b.api("GET", "search?q=loaded")).results[0].release_id, 1020);
+  assert.equal((await b.api("GET", "search?q=8712345100020")).results[0].release_id, 1003);
+  for (const [id, rating] of [[1020, 4], [1002, 3]]) {
+    const { id: item } = await b.api("POST", "items", { release_id: id });
+    assert.equal((await b.api("PUT", `items/${item}/rating`, { rating })).status, 200);
+    assert.equal((await b.api("PUT", `items/${item}/rating`, { rating: 6 })).status, 400);
+  }
+  await b.api("PUT", "releases/1020/note", { note: "=1+1" });
+  await b.api("POST", "releases/1020/plays");
+
+  // Een ander kan niet bij deze platen.
+  const other = browser();
+  await other.signup("c@d.nl");
+  const [mine] = await b.items();
+  assert.equal((await other.api("DELETE", `items/${mine.id}`)).status, 404);
+  assert.deepEqual(await other.items(), []);
+
+  // Koppelen werkt alleen in de browser waar het begon, en maar één keer.
+  const cb = await b.startOauth();
+  assert.match((await other.go("GET", cb)).headers.get("location"), /melding\/expired/);
+  assert.match((await b.go("GET", cb)).headers.get("location"), /#\/$/);
+  assert.match((await b.go("GET", cb)).headers.get("location"), /melding\/expired/);
+  assert.match((await other.go("GET", await other.startOauth())).headers.get("location"), /melding\/taken/);
+
+  assert.equal(await b.sync(), 4); // 12 platen in 3 pagina's, plus 1 pagina wantlist
+  let items = await b.items();
+  assert.equal(items.filter((i) => i.on_discogs && i.list === "collection").length, 12);
+  assert.equal(items.filter((i) => i.list === "wants").length, 2);
+  assert.equal(items.find((i) => i.release_id === 1005).artist, "Air");
+
+  assert.equal((await b.api("POST", "push")).left, 0);
+  items = await b.items();
+  assert.equal(items.filter((i) => i.release_id === 1002).length, 1);
+  assert.equal(items.find((i) => i.release_id === 1002).rating, 3);
+  assert.equal(app.mock.state.collection.length, 13);
+  assert.equal(app.mock.state.collection.find((c) => c.id === 1020).rating, 4);
+  assert.equal(app.mock.state.collection.find((c) => c.id === 1002).rating, 3);
+
+  // Kopen vanaf de wantlist, raten en verwijderen komen op Discogs terecht.
+  const { id: bought } = await b.api("POST", "items", { release_id: 1017 });
+  assert.deepEqual(app.mock.state.wants, [1010]);
+  await b.api("PUT", `items/${bought}/rating`, { rating: 5 });
+  assert.equal(app.mock.state.collection.find((c) => c.id === 1017).rating, 5);
+  await b.api("DELETE", `items/${bought}`);
+  assert.ok(!app.mock.state.collection.some((c) => c.id === 1017));
+
+  // Wijzigingen op Discogs komen hierheen; notitie en draaibeurt blijven.
+  app.mock.state.collection.find((c) => c.id === 1001).rating = 1;
+  app.mock.state.collection.splice(app.mock.state.collection.findIndex((c) => c.id === 1003), 1);
+  await b.sync();
+  items = await b.items();
+  assert.equal(items.find((i) => i.release_id === 1001).rating, 1);
+  assert.ok(!items.some((i) => i.release_id === 1003));
+  const kept = items.find((i) => i.release_id === 1020);
+  assert.deepEqual([kept.note, kept.plays], ["=1+1", 1]);
+  assert.match(await (await b.go("GET", "/api/export")).text(), /"'=1\+1"/);
+
+  // Een storing halverwege gooit niets weg, en een mislukte rating blijft ongewijzigd.
+  const before = items.length;
+  const run = (await b.api("POST", "sync")).run;
+  app.mock.state.rateLimit = true;
+  assert.equal((await b.api("POST", "sync", { run })).error, "rate_limit");
+  assert.equal((await b.api("PUT", `items/${kept.id}/rating`, { rating: 1 })).status, 429);
+  app.mock.state.rateLimit = false;
+  assert.equal((await b.items()).length, before);
+  assert.equal((await b.items()).find((i) => i.id === kept.id).rating, 4);
+  app.mock.state.revoked = true;
+  assert.equal((await b.api("POST", "sync", { run })).error, "relink");
+  app.mock.state.revoked = false;
+
+  // Inloggen met Discogs opent hetzelfde account.
+  const again = browser();
+  await again.go("GET", await again.startOauth());
+  assert.equal((await again.api("GET", "me")).user.email, "a@b.nl");
+
+  // Account weg, Discogs-collectie blijft.
+  await again.api("DELETE", "account");
+  assert.equal((await b.api("GET", "me")).user, null);
+  assert.equal(app.mock.state.collection.length, 12);
+});
+
+test("alleen met Discogs: account ontstaat vanzelf", async () => {
+  const b = browser();
+  await b.go("GET", await b.startOauth());
+  assert.equal((await b.api("GET", "me")).user.discogs, "demo_digger");
+  assert.equal((await b.api("DELETE", "discogs")).error, "only_login");
+});
+
+test("inlogpogingen zijn begrensd", async () => {
+  const b = browser();
+  await b.signup("e@f.nl");
+  await b.api("POST", "logout");
+  for (let i = 0; i < 9; i++) assert.equal((await b.api("POST", "login", { email: "e@f.nl", password: "fout" })).status, 401);
+  assert.equal((await b.api("POST", "login", { email: "e@f.nl", password: "lang genoeg wachtwoord" })).status, 200);
+  assert.equal((await b.api("POST", "login", { email: "e@f.nl", password: "fout" })).status, 429);
+});
