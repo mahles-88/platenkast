@@ -158,6 +158,7 @@ dialog::backdrop { background: rgb(0 0 0 / .7); }
 .poster .shelf { height: min(56vh, 32rem); cursor: grab; }
 .door { padding: clamp(1.5rem, 5vw, 4.5rem); display: grid; align-content: center; gap: 1.2rem; justify-items: stretch; max-width: 36rem; }
 .door form { display: grid; gap: .9rem; }
+.demo-link { justify-self: center; font-weight: 600; }
 .legal { font-size: .85rem; color: var(--soft); }
 footer.legal { padding: 0 clamp(1rem, 4vw, 3rem) 2rem; }
 

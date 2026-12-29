@@ -163,7 +163,10 @@ export function createShelf({ items, start = 0, label, onOpen, onCenter }) {
     if (to !== undefined) {
       e.preventDefault();
       go(to);
-    } else if (e.key === "Enter") onOpen?.(items[center]);
+    } else if (e.key === "Enter") {
+      e.preventDefault(); // anders activeert dezelfde Enter meteen de sluitknop
+      onOpen?.(items[center]);
+    }
   });
 
   const resize = new ResizeObserver(() => {

@@ -7,7 +7,7 @@ Je platencollectie in de browser. Maak een account met e-mail of log in met Disc
 
 ## Proberen
 
-Geen sleutels nodig, de demo gebruikt een nagebootste Discogs met verzonnen data:
+Zonder installatie: open `/#/voorbeeld` op de site. Lokaal, zonder sleutels; de demo gebruikt een nagebootste Discogs met verzonnen data:
 
     npm install
     npm run demo

@@ -1,4 +1,5 @@
 import { createShelf } from "./shelf.js";
+import { artwork, createDemo } from "./demo.js";
 
 const $app = document.getElementById("app");
 const $record = document.getElementById("record");
@@ -19,6 +20,7 @@ function h(tag, props = {}, ...children) {
 }
 
 async function api(method, path, body) {
+  if (demo) return demo(method, path, body);
   let res;
   try {
     res = await fetch(`/api/${path}`, {
@@ -93,6 +95,7 @@ function cover(item, big) {
 
 /* Toestand */
 let me = null;
+let demo = null; // voorbeeldkast in de browser, zonder server
 let items = [];
 let syncing = null;
 const filters = { q: "", format: "", genre: "", label: "", decade: "", sort: "added" };
@@ -176,17 +179,7 @@ const MESSAGES = {
 
 /** Eigen abstracte hoezen voor het schap op de inlogpagina. */
 function welcomeShelf() {
-  const colors = [["#d03a0c", "#f6c9a8"], ["#19a7b8", "#f4efe2"], ["#e2a13a", "#5b1d4a"], ["#c02a62", "#f7b9c4"], ["#7a4a16", "#f2cf7a"], ["#1d4f93", "#f0c53b"], ["#1c1c1c", "#d9d9d9"], ["#2f7a55", "#f3d9b1"]];
-  const list = Array.from({ length: 24 }, (_, i) => {
-    const [a, b] = colors[(i * 3) % colors.length];
-    const art = [
-      `<circle cx="50" cy="52" r="${22 + (i % 4) * 5}" fill="${b}"/><circle cx="50" cy="52" r="${9 + (i % 3) * 3}" fill="${a}"/>`,
-      `<path d="M0 ${64 - (i % 4) * 8}Q50 ${20 + (i % 5) * 9} 100 60V100H0z" fill="${b}"/>`,
-      [0, 1, 2, 3, 4, 5].map((n) => `<path d="M${n * 18} 100L50 ${18 + (i % 3) * 8}L${n * 18 + 9} 100z" fill="${b}"/>`).join(""),
-      [0, 1, 2, 3].map((n) => `<circle cx="${50 + n * 6}" cy="${50 - n * 5}" r="${40 - n * 10}" fill="${n % 2 ? a : b}"/>`).join(""),
-    ][i % 4];
-    return { artist: "Platenkast", title: "", catno: `PK ${i + 1}`, cover: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><rect width="100" height="100" fill="${a}"/>${art}</svg>`)}` };
-  });
+  const list = Array.from({ length: 24 }, (_, i) => ({ artist: "Platenkast", title: "", catno: `PK ${i + 1}`, cover: artwork(i) }));
   shelf = createShelf({ items: list, start: 4, label: "Voorbeeld van een schap met platen" });
   setTimeout(() => shelf?.root.isConnected && !me && shelf.spinTo(11), 500);
   return shelf.root;
@@ -248,6 +241,7 @@ function welcome() {
       h("p", { class: "soft" }, "Of gebruik je e-mailadres. Discogs koppelen kan ook later."),
       form,
       swap,
+      h("a", { class: "demo-link", href: "#/voorbeeld" }, "Bekijk eerst een voorbeeldkast"),
       h("p", { class: "legal" }, LEGAL),
     ),
   );
@@ -577,6 +571,11 @@ function stats() {
 }
 
 function account() {
+  if (demo)
+    return [
+      h("h1", { class: "head" }, "Account"),
+      h("div", { class: "empty" }, h("p", { class: "lead" }, "Dit is een voorbeeldkast. Met een eigen account koppel je Discogs, bewaar je je platen en download je ze als CSV."), btn("Voorbeeld verlaten", reset)),
+    ];
   const local = localOnly().length;
   return [
     h("h1", { class: "head" }, "Account"),
@@ -618,6 +617,7 @@ function account() {
 
 function reset() {
   me = null;
+  demo = null;
   items = [];
   lastSearch = { q: "", page: 1, pages: 0, results: null };
   Object.assign(filters, { q: "", format: "", genre: "", label: "", decade: "", sort: "added" });
@@ -736,7 +736,7 @@ async function openRecord(item) {
     extra.replaceChildren(
       h("dl", { class: "facts" }, facts.map(([k, v]) => [h("dt", {}, k), h("dd", {}, String(v))])),
       h("ol", { class: "tracks" }, r.tracklist.map((t) => t.type === "heading" ? h("li", { class: "heading" }, t.title) : h("li", {}, h("span", { class: "soft" }, t.position), h("span", {}, t.title), h("span", { class: "soft" }, t.duration)))),
-      h("p", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, "Bekijk op Discogs")),
+      r.url && h("p", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, "Bekijk op Discogs")),
     );
   } catch (e) {
     extra.replaceChildren(h("p", { class: "error" }, e.message));
@@ -766,6 +766,16 @@ function render() {
     history.replaceState(null, "", me ? "#/account" : "#/");
     return render();
   }
+  if (name === "voorbeeld") {
+    if (!me) {
+      demo = createDemo();
+      me = { name: "Voorbeeld" };
+      load().then(render);
+    }
+    history.replaceState(null, "", "#/");
+    if (demo) return;
+    return render();
+  }
   if (!me) {
     document.title = "Platenkast";
     return $app.replaceChildren(welcome());
@@ -774,7 +784,7 @@ function render() {
   document.title = `${SCREENS[current][0]} | Platenkast`;
   $app.replaceChildren(
     h("header", { class: "bar" }, h("a", { class: "brand", href: "#/" }, "Platenkast"), h("nav", { "aria-label": "Hoofdmenu" }, Object.entries(SCREENS).map(([key, [text]]) => h("a", { href: `#/${key}`, "aria-current": key === current && "page" }, text)))),
-    h("main", {}, h("p", { id: "sync", class: "notice", role: "status", hidden: !syncing }, syncing ?? ""), SCREENS[current][1]()),
+    h("main", {}, h("p", { id: "sync", class: "notice", role: "status", hidden: !syncing }, syncing ?? ""), demo && h("p", { class: "soft" }, "Voorbeeldkast met verzonnen gegevens. Wijzigingen verdwijnen als je de pagina ververst."), SCREENS[current][1]()),
     h("footer", { class: "legal" }, h("p", {}, "Gegevens geleverd door Discogs. ", LEGAL)),
   );
 }
