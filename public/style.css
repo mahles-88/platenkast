@@ -104,6 +104,8 @@ main .shelf { margin-inline: calc(-1 * clamp(1rem, 4vw, 3rem)); }
 
 /* Zoekresultaten */
 .searchbar { display: flex; gap: .6rem; max-width: 46rem; margin-bottom: 1.5rem; }
+.snap { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-bottom: 1.2rem; }
+.shot { width: 5rem; height: 5rem; object-fit: cover; }
 .results { list-style: none; max-width: 62rem; }
 .results li { display: grid; grid-template-columns: 5rem 1fr auto; gap: 1rem; align-items: center; padding: .7rem 0; border-bottom: 2px solid var(--mid); }
 .results .actions { justify-content: end; }
@@ -115,6 +117,26 @@ video { width: 100%; max-width: 30rem; display: block; margin-bottom: 1rem; }
 /* De plaat: schuift uit de hoes als je hem draait */
 dialog { width: min(68rem, 100vw - 2rem); max-height: calc(100dvh - 2rem); padding: 0; border: 0; border-radius: 1.4rem; background: var(--white); color: var(--ink); overflow: auto; }
 dialog::backdrop { background: rgb(0 0 0 / .7); }
+/* Een vaste hoogte: de hoes landt op zijn plek en verschuift niet als de tracklist binnenkomt */
+dialog[open] { height: min(48rem, 100dvh - 2rem); }
+.record { min-height: 100%; }
+/* De pop-up verschijnt terwijl de hoes al onderweg is; de tekst volgt als laatste */
+.arriving { animation: sheet .6s .5s cubic-bezier(.2, .7, .2, 1) backwards; }
+.arriving::backdrop { animation: fade .6s .45s ease both; }
+.arriving .info > :not(.top), .arriving .top > div { animation: settle .5s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(.8s + var(--n, 5) * 45ms); }
+.arriving .plays { animation: settle .5s 1s backwards; }
+.arriving .close { animation: fade .4s .8s backwards; }
+.info > :nth-child(1) { --n: 0; } .info > :nth-child(2) { --n: 1; } .info > :nth-child(3) { --n: 2; } .info > :nth-child(4) { --n: 3; }
+.leaving { animation: fade-out .32s ease both; pointer-events: none; }
+.leaving::backdrop { animation: fade-out .55s ease both; }
+@keyframes fade { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes sheet { from { opacity: 0; transform: translateY(1.5rem); } }
+@keyframes settle { from { opacity: 0; transform: translateY(.8rem); } }
+.flyer { position: fixed; margin: 0; padding: 0; border: 0; background: none; overflow: visible; transform-origin: 0 0; pointer-events: none; will-change: transform, clip-path; }
+.flyer .sleeve { width: 100%; }
+.flyer-shade { position: absolute; inset: 0; box-shadow: 0 1.2rem 2.6rem rgb(0 0 0 / .45); }
+.flyer .disc { transition: none; }
 .record { display: grid; grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); }
 .stage { background: var(--ground); padding: 2rem 7rem 2rem 2rem; overflow: hidden; }
 .sleeve { position: relative; isolation: isolate; }
@@ -204,13 +226,16 @@ html:has(dialog[open]) { overflow: hidden; }
   .caption { min-height: 7rem; margin-top: 0; }
   .caption .open { font-size: 1.4rem; }
   .switch button { min-height: 2.6rem; }
-  dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0; overscroll-behavior: contain; }
+  dialog { width: 100vw; max-width: none; max-height: none; margin: 0; border-radius: 0; overscroll-behavior: contain; }
+  dialog[open] { height: 100dvh; }
   .close { position: fixed; z-index: 3; top: calc(.8rem + env(safe-area-inset-top)); right: .8rem; }
   .btn.quiet.close { background: var(--white); }
   .record { padding-bottom: env(safe-area-inset-bottom); }
   .info .actions .btn { flex: 1 1 auto; }
   .actions .btn, .switch button { white-space: nowrap; }
   .crate:not(.small) { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
+  .snap .btn { flex: 1; min-height: 3.4rem; }
+  .snap p { flex-basis: 100%; }
   .results li { grid-template-columns: 4rem 1fr; }
   .results .actions { grid-column: 2; justify-content: start; }
   .record { grid-template-columns: minmax(0, 1fr); }

@@ -114,6 +114,12 @@ export async function undoPlay(env, user, id) {
   return json({ ok: true });
 }
 
+/** Eén treffer van Discogs, zoals de zoeklijst hem toont. */
+export const toResult = (r) => ({
+  release_id: r.id, title: r.title.replace(/ \(\d+\)(?= - )/g, ""), year: r.year, country: r.country, format: [...new Set(r.format)].join(", "),
+  label: r.label?.[0], catno: r.catno, thumb: r.thumb || r.cover_image,
+});
+
 export async function search(env, user, params) {
   const q = (params.get("q") ?? "").trim().slice(0, 200);
   if (!q) return json({ results: [], pages: 0 });
@@ -122,10 +128,7 @@ export async function search(env, user, params) {
   const data = await (await client(env, user)).search({ ...(/^\d{8,14}$/.test(digits) ? { barcode: digits } : { q }), page });
   return json({
     pages: data.pagination?.pages ?? 1,
-    results: (data.results ?? []).map((r) => ({
-      release_id: r.id, title: r.title.replace(/ \(\d+\)(?= - )/g, ""), year: r.year, country: r.country, format: [...new Set(r.format)].join(", "),
-      label: r.label?.[0], catno: r.catno, thumb: r.thumb || r.cover_image,
-    })),
+    results: (data.results ?? []).map(toResult),
   });
 }
 

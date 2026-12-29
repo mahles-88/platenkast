@@ -21,7 +21,7 @@ async function startSession(request, env, userId) {
   return setCookie(request, "sid", sid, SESSION_SECONDS);
 }
 
-async function limit(env, key, max, minutes) {
+export async function limit(env, key, max, minutes, message = `Te veel pogingen. Probeer het over ${minutes} minuten opnieuw.`) {
   const now = Date.now();
   const row = await env.DB.prepare(
     `INSERT INTO attempts VALUES (?1, 1, ?2) ON CONFLICT(key) DO UPDATE SET
@@ -31,7 +31,7 @@ async function limit(env, key, max, minutes) {
   )
     .bind(key, now + minutes * 60_000, now)
     .first();
-  if (row.count > max) throw new HttpError(429, "too_many", `Te veel pogingen. Probeer het over ${minutes} minuten opnieuw.`);
+  if (row.count > max) throw new HttpError(429, "too_many", message);
 }
 
 function credentials(body) {

@@ -52,7 +52,9 @@ export function createShelf({ items, start = 0, label, onOpen, onActive }) {
   let view = null; // positie die getekend wordt; volgt de scrollpositie
   let follow = GLIDE;
   let bounds = null;
-  const lean = { x: 0, y: 0 };
+  let held = -1; // deze plaat blijft open zolang de pop-up er is
+  let waiting = null;
+  const lean = { x: 0, y: 0, flat: 0 };
   const lifts = new Map(); // index -> { space, turn: { amount: 0..1, speed }, side: -1 | 1, nudge, left, right }
 
   const position = () => root.scrollLeft / step;
@@ -149,10 +151,10 @@ export function createShelf({ items, start = 0, label, onOpen, onActive }) {
   }
 
   function choose(pos, now) {
-    const under = underMouse(pos);
+    const under = held >= 0 ? held : underMouse(pos);
     if (under !== wish) { wish = under; wishSince = now; }
     if (wish === hover) return false;
-    if (!scrolling && !drag && !mouse?.tap && now - wishSince < DWELL) return true;
+    if (held < 0 && !scrolling && !drag && !mouse?.tap && now - wishSince < DWELL) return true;
     hover = wish;
     if (hover >= 0) {
       // De maten liggen vast zodra de plaat gekozen is; anders remt hij de rij af tijdens het scrollen.
@@ -190,7 +192,7 @@ export function createShelf({ items, start = 0, label, onOpen, onActive }) {
       // Eerst wijkt de rij, dan draait de plaat open. Terug andersom, zodat hoezen elkaar niet raken.
       const chosen = i === hover;
       // Ga je scrollen, dan klapt een open plaat vlot dicht terwijl de rij doorloopt.
-      const pace = scrolling || drag ? PACE * 1.8 : PACE;
+      const pace = scrolling || drag || held >= 0 ? PACE * 1.8 : PACE;
       const a = spring(lift.space, chosen || (lift.turn.amount > 0.45 && !scrolling) ? 1 : 0, dt, pace);
       const b = spring(lift.turn, chosen && lift.space.amount > 0.6 ? 1 : 0, dt, pace);
       if (a || b || (chosen && lift.turn.amount < 1)) moving = true;
@@ -201,15 +203,15 @@ export function createShelf({ items, start = 0, label, onOpen, onActive }) {
     }
 
     // De open hoes leunt een beetje met de muis mee.
-    const aim = { x: 0, y: 0 };
-    if (hover >= 0 && mouse && !calm) {
+    const aim = { x: 0, y: 0, flat: held >= 0 ? 1 : 0 };
+    if (held < 0 && hover >= 0 && mouse && !calm) {
       const rect = bounds;
       const at = rest(hover, pos) + lifts.get(hover).nudge;
       aim.x = Math.max(-1, Math.min(1, (mouse.x - rect.left - rect.width / 2 - at) / (size / 2)));
       aim.y = Math.max(-1, Math.min(1, (mouse.y - rect.top - rect.height / 2) / (size / 2)));
     }
-    for (const axis of ["x", "y"]) {
-      lean[axis] += (aim[axis] - lean[axis]) * (1 - Math.exp(-4 * dt));
+    for (const axis of ["x", "y", "flat"]) {
+      lean[axis] += (aim[axis] - lean[axis]) * (1 - Math.exp(-(held >= 0 ? 16 : 4) * dt));
       if (Math.abs(aim[axis] - lean[axis]) > 0.004) moving = true;
     }
 
@@ -228,13 +230,18 @@ export function createShelf({ items, start = 0, label, onOpen, onActive }) {
       }
       const z = -depthAt(Math.abs(d)) * (1 - k) + FORWARD * k;
       const turn = Math.max(-MAX_TURN, Math.min(MAX_TURN, d * TURN));
-      const facing = lift ? turn + (lift.side * FACING + lean.x * LEAN - turn) * open : turn;
+      const facing = lift ? turn + (lift.side * (FACING + (90 - FACING) * lean.flat) + lean.x * LEAN - turn) * open : turn;
       const tilt = -lean.y * LEAN * 0.5 * open;
       // De hoes draait om zijn rug; schuif mee zodat hij midden in de opening uitkomt.
       const shift = lift ? lift.side * size * 0.5 * open : 0;
       el.style.transform = `translate3d(${(x * (VIEW - z)) / VIEW + shift}px, 0, ${z * size}px) rotateX(${tilt}deg) rotateY(${facing}deg)`;
       const glow = open.toFixed(3);
       if (el.lift !== glow) el.style.setProperty("--lift", (el.lift = glow));
+    }
+
+    if (waiting && lifts.get(held)?.turn.amount > 0.94 && lean.flat > 0.94) {
+      waiting();
+      waiting = null;
     }
 
     center = clamp(Math.round(pos));
@@ -384,6 +391,30 @@ export function createShelf({ items, start = 0, label, onOpen, onActive }) {
 
   return {
     root,
+    items,
+    /** Draait plaat i recht naar voren en houdt hem daar. Geeft het element van de hoes. */
+    async present(i) {
+      held = i;
+      clearTimeout(settle);
+      scrolling = false;
+      await new Promise((ok) => {
+        waiting = ok;
+        setTimeout(ok, 1500);
+        request();
+      });
+      const el = boxes.get(i);
+      return root.isConnected && el && lifts.has(i) ? el.querySelector(lifts.get(i).side < 0 ? ".right" : ".left") : null;
+    },
+    release() {
+      held = -1;
+      if (mouse?.tap) mouse = null;
+      request();
+    },
+    /** Tekent de titel opnieuw na een wijziging. */
+    refresh() {
+      shown = -1;
+      request();
+    },
     /** Bladert naar plaat i; bij grote afstanden alleen het laatste stuk zichtbaar. */
     spinTo(i) {
       if (!calm && Math.abs(i - position()) > 14) go(i + (i > position() ? -14 : 14), false);

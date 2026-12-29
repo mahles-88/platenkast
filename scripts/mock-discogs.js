@@ -69,6 +69,11 @@ export function startMock(port, { pageSize = 5 } = {}) {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       return res.end(`<!doctype html><meta name="viewport" content="width=device-width"><body style="font:18px sans-serif;padding:3rem"><h1>Nagebootste Discogs</h1><p>Dit is de demo. Op de echte site geef je hier toestemming.</p><a href="${cb.replaceAll("&", "&amp;")}">Toestaan</a>`);
     }
+    // Speelt ook de herkenning van foto's na.
+    if (at === "POST /v1/messages") {
+      state.vision = body;
+      return send(200, { id: "msg_1", type: "message", role: "assistant", model: body.model, stop_reason: state.stop ?? "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ guesses: state.guesses }) }] });
+    }
     if (!req.headers["user-agent"]) return send(403, {});
     if (state.rateLimit) return send(429, {});
     if (at === "GET /oauth/request_token") {
@@ -89,7 +94,8 @@ export function startMock(port, { pageSize = 5 } = {}) {
     if (at === "GET /database/search") {
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       const code = url.searchParams.get("barcode");
-      const hits = releases.filter((r) => (code ? r.barcode === code : `${r.artists[0].name} ${r.title}`.toLowerCase().includes(q)));
+      const catno = url.searchParams.get("catno");
+      const hits = releases.filter((r) => (code ? r.barcode === code : catno ? r.labels[0].catno === catno : `${r.artists[0].name} ${r.title}`.toLowerCase().includes(q)));
       return send(200, { pagination: { page: 1, pages: 1 }, results: hits.map((r) => ({ id: r.id, title: `${r.artists[0].name} - ${r.title}`, year: String(r.year), country: "Netherlands", format: ["Vinyl", "LP", "Album"], label: [r.labels[0].name], catno: r.labels[0].catno, thumb: r.thumb, cover_image: r.cover_image })) });
     }
     if ((m = /^GET \/releases\/(\d+)$/.exec(at))) {

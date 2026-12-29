@@ -137,3 +137,28 @@ test("inlogpogingen zijn begrensd", async () => {
   assert.equal((await b.api("POST", "login", { email: "e@f.nl", password: "lang genoeg wachtwoord" })).status, 200);
   assert.equal((await b.api("POST", "login", { email: "e@f.nl", password: "fout" })).status, 429);
 });
+
+test("zoeken met een foto", async () => {
+  const b = browser();
+  await b.signup("foto@b.nl");
+  assert.equal((await b.api("GET", "me")).user.photo, true);
+  assert.equal((await b.api("POST", "identify", { image: "geen foto" })).status, 400);
+  const { title, catno } = (await b.api("GET", "search?q=loaded")).results[0];
+  const [artist, name] = title.split(" - ");
+  const image = "/9j/" + "A".repeat(200);
+
+  app.mock.state.guesses = [{ artist, title: name, catno, barcode: "" }];
+  const hit = await b.api("POST", "identify", { image });
+  assert.equal(hit.results[0].release_id, 1020);
+  assert.equal(new Set(hit.results.map((r) => r.release_id)).size, hit.results.length);
+  assert.equal(app.mock.state.vision.messages[0].content[0].source.data, image);
+
+  app.mock.state.guesses = [];
+  assert.deepEqual((await b.api("POST", "identify", { image })).results, []);
+  app.mock.state.stop = "max_tokens";
+  assert.equal((await b.api("POST", "identify", { image })).status, 502);
+  delete app.mock.state.stop;
+  let status;
+  for (let i = 0; i < 40 && status !== 429; i++) ({ status } = await b.api("POST", "identify", { image }));
+  assert.equal(status, 429);
+});

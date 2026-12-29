@@ -1,5 +1,6 @@
 import { createShelf } from "./shelf.js";
 import { findPreviews } from "./previews.js";
+import { fly, frameOf } from "./flight.js";
 import { artwork, createDemo } from "./demo.js";
 
 const $app = document.getElementById("app");
@@ -254,7 +255,7 @@ function tile(item) {
     {},
     h(
       "button",
-      { type: "button", onclick: () => openRecord(item) },
+      { type: "button", onclick: (e) => openRecord(item, e.currentTarget.querySelector(".cover")) },
       cover(item),
       h("strong", {}, item.title),
       h("span", { class: "soft" }, item.artist),
@@ -320,7 +321,7 @@ function drawCrate() {
     items: list,
     label: "Je platen op een schap",
     start: Math.max(0, list.findIndex((i) => i.id === shelfItem)),
-    onOpen: openRecord,
+    onOpen: (item) => openRecord(item),
     onActive: (item, n, hovered) => {
       if (!hovered) shelfItem = item.id;
       caption.replaceChildren(
@@ -423,7 +424,7 @@ function resultRow(r) {
       h(
         "div",
         {},
-        h("button", { type: "button", class: "link open", onclick: () => openRecord(owned[0] ?? r) }, r.title),
+        h("button", { type: "button", class: "link open", onclick: () => openRecord(owned[0] ?? r, li.querySelector(".cover")) }, r.title),
         h("p", { class: "soft" }, [r.year, r.country, r.format, r.label, r.catno].filter(Boolean).join(", ")),
         owned.length > 0 && h("p", {}, h("strong", {}, owned.length === 1 ? "In je collectie" : `${owned.length} keer in je collectie`)),
       ),
@@ -437,6 +438,20 @@ function resultRow(r) {
   };
   draw();
   return li;
+}
+
+/** Verkleint een foto tot JPEG van hooguit 1400 pixels, zodat hij snel verstuurd is. */
+async function shrink(file) {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
+    const canvas = h("canvas", { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    return canvas.toDataURL("image/jpeg", 0.85);
+  } catch {
+    throw new Error("Deze foto kan niet worden gelezen. Maak een nieuwe.");
+  }
 }
 
 function addScreen() {
@@ -490,9 +505,44 @@ function addScreen() {
     look();
   };
 
+  // Een foto van de hoes: verkleinen op het toestel, daarna laten herkennen.
+  const shot = h("img", { class: "shot", alt: "Je foto", hidden: true });
+  const camera = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true });
+  const photo = btn("Maak een foto", () => camera.click());
+  camera.addEventListener("change", async () => {
+    const [file] = camera.files;
+    camera.value = "";
+    if (!file) return;
+    stopCamera();
+    const ticket = ++latest;
+    photo.disabled = true;
+    results.replaceChildren();
+    more.hidden = true;
+    status.textContent = "We zoeken uit welke plaat dit is";
+    try {
+      const src = await shrink(file);
+      if (ticket !== latest) return;
+      shot.src = src;
+      shot.hidden = false;
+      const data = await api("POST", "identify", { image: src.split(",")[1] });
+      if (ticket !== latest) return;
+      lastSearch = { q: data.q, page: 1, pages: 1, results: data.results };
+      input.value = data.q;
+      draw();
+      status.textContent = data.results.length
+        ? "Dit kan het zijn. Kies jouw plaat."
+        : data.q ? `Dit lijkt ${data.q}, maar Discogs vindt er niets bij. Pas de zoekopdracht aan.` : "Niet herkend. Maak de foto recht van voren en zonder schittering, of typ de artiest.";
+    } catch (e) {
+      if (ticket === latest) status.textContent = e.message;
+    } finally {
+      photo.disabled = false;
+    }
+  });
+
   draw();
   return [
     h("h1", { class: "head" }, "Plaat toevoegen"),
+    me.photo && h("div", { class: "snap" }, photo, camera, shot, h("p", { class: "soft" }, "Van de hoes of het label. Claude van Anthropic leest de foto; Platenkast bewaart hem niet.")),
     h(
       "form",
       { class: "searchbar", onsubmit: (e) => { e.preventDefault(); find(input.value.trim(), 1); } },
@@ -715,12 +765,66 @@ function addListening({ item, r, rows, sleeve, listening, top }) {
     .catch(() => {}); // geen fragmenten: de video's blijven over
 }
 
+/* Openen en sluiten: de hoes komt uit de plaat en gaat er weer in terug. */
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+let origin = null; // hoes in de pagina waar de pop-up uit kwam
+let flight = null;
+let busy = false;
+let before = "";
+
+async function showRecord(item, source) {
+  const inside = $record.open;
+  if (inside) shelf?.release();
+  else {
+    before = JSON.stringify(items);
+    const n = source ? -1 : (shelf?.items.findIndex((i) => i.id === item.id) ?? -1);
+    if (n >= 0 && !still.matches) source = await shelf.present(n);
+  }
+  origin = inside || still.matches ? null : source;
+  $record.classList.remove("leaving", "arriving");
+  if (!inside) $record.showModal();
+  $record.scrollTop = 0;
+  if (!origin) return;
+  // Eerst meten waar de hoes landt, dan pas de pop-up laten bewegen.
+  const mine = (flight = fly({ sleeve: $record.querySelector(".sleeve"), pocket: frameOf(origin), duration: 1250 }));
+  $record.classList.add("arriving");
+  mine.done.then(() => {
+    if (flight !== mine) return;
+    mine.clear();
+    flight = null;
+  });
+}
+
+async function closeRecord() {
+  if (!$record.open || $record.classList.contains("leaving")) return;
+  if (flight) {
+    flight.finish();
+    flight.clear();
+    flight = null;
+  }
+  stopListening();
+  const sleeve = $record.querySelector(".sleeve");
+  const box = sleeve?.getBoundingClientRect();
+  const home = origin?.isConnected && box?.bottom > box?.height / 2 ? origin : null;
+  $record.classList.remove("arriving");
+  if (still.matches) return $record.close();
+  $record.classList.add("leaving");
+  if (home) {
+    const mine = fly({ sleeve, pocket: frameOf(home), back: true, duration: 950 });
+    await mine.done;
+    mine.clear();
+  } else await new Promise((ok) => setTimeout(ok, 220));
+  $record.close();
+}
+
 /* Eén plaat. `item` is een plaat uit de kast of een zoekresultaat. */
-async function openRecord(item) {
+async function openRecord(item, source) {
+  if (busy) return;
+  busy = true;
   const id = item.id;
   const own = () => items.find((i) => i.id === id);
   const inCrate = Boolean(own());
-  const close = btn("Sluiten", () => $record.close(), "quiet");
+  const close = btn("Sluiten", closeRecord, "quiet");
   const extra = h("div", {}, h("p", { class: "soft" }, "Tracklist ophalen"));
   const sleeve = h("div", { class: "sleeve" }, h("div", { class: "disc" }), cover(item, true));
   const stage = h("div", { class: "stage" }, sleeve);
@@ -814,11 +918,12 @@ async function openRecord(item) {
 
   stopListening();
   $record.replaceChildren(h("div", { class: "record" }, stage, info));
-  $record.showModal();
-  $record.scrollTop = 0;
+  const details = api("GET", `releases/${item.release_id}`);
+  details.catch(() => {}); // de fout komt hieronder aan bod
+  await showRecord(item, $record.contains(source) ? null : source).finally(() => { busy = false; });
 
   try {
-    const r = await api("GET", `releases/${item.release_id}`);
+    const r = await details;
     const facts = [
       ["Uitgebracht", [r.released || r.year, r.country].filter(Boolean).join(", ")],
       ["Formaat", r.format],
@@ -843,11 +948,24 @@ async function openRecord(item) {
   }
 }
 
-$record.addEventListener("click", (e) => e.target === $record && $record.close());
+$record.addEventListener("click", (e) => e.target === $record && closeRecord());
+$record.addEventListener("cancel", (e) => {
+  e.preventDefault();
+  closeRecord();
+});
 $record.addEventListener("close", () => {
   stopListening();
+  $record.classList.remove("arriving", "leaving");
   $record.replaceChildren();
-  if (me && route()[0] !== "toevoegen") render();
+  origin = null;
+  shelf?.release();
+  if (!me || route()[0] === "toevoegen" || JSON.stringify(items) === before) return;
+  // Staan dezelfde platen er nog, dan blijft het schap staan en verandert alleen de tekst.
+  const fresh = shelf ? filtered() : [];
+  if (shelf && fresh.length === shelf.items.length && fresh.every((x, n) => x.id === shelf.items[n].id)) {
+    shelf.items.forEach((old, n) => Object.assign(old, fresh[n]));
+    shelf.refresh();
+  } else render();
 });
 
 const SCREENS = {

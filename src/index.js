@@ -2,6 +2,7 @@ import { HttpError, json, setCookie } from "./http.js";
 import { decrypt } from "./security.js";
 import * as auth from "./auth.js";
 import * as lib from "./library.js";
+import { identify } from "./identify.js";
 import { client } from "./discogs.js";
 
 async function route(request, env) {
@@ -28,7 +29,7 @@ async function route(request, env) {
 
   const user = await auth.currentUser(request, env);
   if (at === "GET me")
-    return json({ user: user && { name: user.name, email: user.email, discogs: user.discogs_username, synced_at: user.synced_at } });
+    return json({ user: user && { name: user.name, email: user.email, discogs: user.discogs_username, synced_at: user.synced_at, photo: Boolean(env.ANTHROPIC_API_KEY) } });
   if (!user) throw new HttpError(401, "session", "Log eerst in.");
   const linked = () => {
     if (!user.discogs_id) throw new HttpError(400, "not_linked", "Koppel eerst je Discogs-account.");
@@ -40,6 +41,7 @@ async function route(request, env) {
     case "DELETE items/:id": return lib.removeItem(env, user, id);
     case "PUT items/:id/rating": return lib.rateItem(env, user, id, body);
     case "GET search": return lib.search(env, user, url.searchParams);
+    case "POST identify": return identify(env, user, body);
     case "GET releases/:id": return lib.release(env, user, id);
     case "PUT releases/:id/note": return lib.saveNote(env, user, id, body);
     case "POST releases/:id/plays": return lib.addPlay(env, user, id);
