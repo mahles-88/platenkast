@@ -375,7 +375,6 @@ function library() {
             for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget));
             drawCrate();
           } }, text))),
-        btn("Kies een plaat voor me", pickRandom, "pink"),
       ),
     ),
     h(
@@ -383,6 +382,7 @@ function library() {
       { class: "filters" },
       h("input", { type: "search", placeholder: "Zoek in je collectie", "aria-label": "Zoek in je collectie", value: filters.q, oninput: (e) => { filters.q = e.target.value; drawCrate(); } }),
       h("div", { class: "picks" },
+      btn("Kies een plaat voor me", pickRandom, "pink"),
       picker("format", "Formaat", choice("Alle formaten", uniq(formatName))),
       picker("genre", "Genre", choice("Alle genres", uniq((i) => i.genres))),
       picker("label", "Label", choice("Alle labels", uniq((i) => i.label))),
@@ -725,6 +725,7 @@ async function openRecord(item) {
   const sleeve = h("div", { class: "sleeve" }, h("div", { class: "disc" }), cover(item, true));
   const stage = h("div", { class: "stage" }, sleeve);
   const info = h("div", { class: "info" }, h("div", { class: "top" }, h("div", {}, h("h2", {}, item.title), item.artist && h("p", { class: "artist" }, item.artist)), close));
+  close.classList.add("close");
 
   if (inCrate) {
     if (item.list === "collection") {
@@ -884,7 +885,7 @@ function render() {
   document.title = `${SCREENS[current][0]} | Platenkast`;
   $app.replaceChildren(
     h("header", { class: "bar" }, h("a", { class: "brand", href: "#/" }, "Platenkast"), h("nav", { "aria-label": "Hoofdmenu" }, Object.entries(SCREENS).map(([key, [text]]) => h("a", { href: `#/${key}`, "aria-current": key === current && "page" }, text)))),
-    h("main", {}, h("p", { id: "sync", class: "notice", role: "status", hidden: !syncing }, syncing ?? ""), demo && h("p", { class: "soft" }, "Voorbeeldkast met verzonnen gegevens. Wijzigingen verdwijnen als je de pagina ververst."), SCREENS[current][1]()),
+    h("main", {}, h("p", { id: "sync", class: "notice", role: "status", hidden: !syncing }, syncing ?? ""), demo && h("p", { class: "soft" }, "Voorbeeldkast, er wordt niets bewaard."), SCREENS[current][1]()),
     h("footer", { class: "legal" }, h("p", {}, "Gegevens geleverd door Discogs. ", LEGAL)),
   );
 }
