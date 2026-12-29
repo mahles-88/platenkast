@@ -1,5 +1,7 @@
 # Platenkast
 
+Live op https://platenkast.mahles.nl. Elke push naar `main` gaat vanzelf online via Vercel.
+
 Je platencollectie in de browser. Maak een account met e-mail of log in met Discogs, blader door je kast, geef sterren, houd een wantlist bij en noteer wat je draait.
 
 - Collectie, ratings en wantlist lopen gelijk met Discogs zodra je koppelt. Notities en draaibeurten staan alleen hier.
