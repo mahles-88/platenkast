@@ -158,9 +158,14 @@ test("zoeken met een foto", async () => {
   app.mock.state.stop = "max_tokens";
   assert.equal((await b.api("POST", "identify", { image })).status, 502);
   delete app.mock.state.stop;
-  let status;
-  for (let i = 0; i < 40 && status !== 429; i++) ({ status } = await b.api("POST", "identify", { image }));
-  assert.equal(status, 429);
+  // Tien per maand; de mislukte van hierboven telt niet mee.
+  assert.equal((await b.api("GET", "me")).user.photos_left, 8);
+  for (let left = 7; left >= 0; left--) assert.equal((await b.api("POST", "identify", { image })).left, left);
+  assert.equal((await b.api("POST", "identify", { image })).status, 429);
+  assert.equal((await b.api("GET", "me")).user.photos_left, 0);
+  const other = browser();
+  await other.signup("foto2@b.nl");
+  assert.equal((await other.api("POST", "identify", { image })).left, 9);
 });
 
 test("beheer is alleen voor de beheerder", async () => {

@@ -509,6 +509,12 @@ function addScreen() {
   const shot = h("img", { class: "shot", alt: "Je foto", hidden: true });
   const camera = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true });
   const photo = btn("Maak een foto", () => camera.click());
+  const quota = h("strong", {});
+  const showQuota = () => {
+    quota.textContent = me.photos_left ? `Nog ${me.photos_left} van ${me.photos_max} foto's deze maand.` : `Je ${me.photos_max} foto's voor deze maand zijn op. Op de 1e kun je weer verder.`;
+    photo.disabled = !me.photos_left;
+  };
+  showQuota();
   camera.addEventListener("change", async () => {
     const [file] = camera.files;
     camera.value = "";
@@ -525,6 +531,7 @@ function addScreen() {
       shot.src = src;
       shot.hidden = false;
       const data = await api("POST", "identify", { image: src.split(",")[1] });
+      me.photos_left = data.left;
       if (ticket !== latest) return;
       lastSearch = { q: data.q, page: 1, pages: 1, results: data.results };
       input.value = data.q;
@@ -535,14 +542,14 @@ function addScreen() {
     } catch (e) {
       if (ticket === latest) status.textContent = e.message;
     } finally {
-      photo.disabled = false;
+      showQuota();
     }
   });
 
   draw();
   return [
     h("h1", { class: "head" }, "Plaat toevoegen"),
-    me.photo && h("div", { class: "snap" }, photo, camera, shot, h("p", { class: "soft" }, "Van de hoes of het label. Claude van Anthropic leest de foto; Platenkast bewaart hem niet.")),
+    me.photo && h("div", { class: "snap" }, photo, camera, shot, h("p", { class: "soft" }, quota, " Van de hoes of het label. Claude van Anthropic leest de foto; Platenkast bewaart hem niet.")),
     h(
       "form",
       { class: "searchbar", onsubmit: (e) => { e.preventDefault(); find(input.value.trim(), 1); } },

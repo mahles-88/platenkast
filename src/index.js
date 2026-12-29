@@ -3,7 +3,7 @@ import { decrypt } from "./security.js";
 import * as auth from "./auth.js";
 import * as lib from "./library.js";
 import { admin, log, seen } from "./admin.js";
-import { identify } from "./identify.js";
+import { identify, photosLeft, PER_MONTH } from "./identify.js";
 import { client } from "./discogs.js";
 
 async function route(request, env) {
@@ -31,7 +31,7 @@ async function route(request, env) {
   const user = await auth.currentUser(request, env);
   if (at === "GET me" && user) await seen(env, user);
   if (at === "GET me")
-    return json({ user: user && { name: user.name, email: user.email, discogs: user.discogs_username, synced_at: user.synced_at, photo: Boolean(env.ANTHROPIC_API_KEY), admin: Boolean(user.is_admin) } });
+    return json({ user: user && { name: user.name, email: user.email, discogs: user.discogs_username, synced_at: user.synced_at, photo: Boolean(env.ANTHROPIC_API_KEY), photos_left: await photosLeft(env, user), photos_max: PER_MONTH, admin: Boolean(user.is_admin) } });
   if (!user) throw new HttpError(401, "session", "Log eerst in.");
   const linked = () => {
     if (!user.discogs_id) throw new HttpError(400, "not_linked", "Koppel eerst je Discogs-account.");

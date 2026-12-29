@@ -5,9 +5,17 @@ import { limit } from "./auth.js";
 import { client } from "./discogs.js";
 import { toResult } from "./library.js";
 
-const PER_USER = 40; // foto's per dag
-const TOTAL = 400; // voor alle accounts samen, als rem op de kosten
+export const PER_MONTH = 10; // foto's per gebruiker per kalendermaand
+const TOTAL = 400; // per dag voor alle accounts samen, als rem op de kosten
 const DAY = 24 * 60;
+
+const month = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" }).slice(0, 7);
+const keyOf = (user) => `photo:${user.id}:${month()}`;
+
+export async function photosLeft(env, user) {
+  const row = await env.DB.prepare("SELECT count FROM attempts WHERE key = ?").bind(keyOf(user)).first();
+  return Math.max(0, PER_MONTH - (row?.count ?? 0));
+}
 
 const text = { type: "string" };
 const FORMAT = {
@@ -62,10 +70,17 @@ export async function identify(env, user, body) {
   if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, "not_configured", "Zoeken met een foto is nog niet ingesteld op deze server.");
   const image = String(body.image ?? "");
   if (image.length > 3_000_000 || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(image)) throw new HttpError(400, "photo", "Deze foto kan niet worden gelezen. Maak een nieuwe.");
-  await limit(env, `photo:${user.id}`, PER_USER, DAY, "Je hebt vandaag het maximale aantal foto's gebruikt. Zoek op artiest of titel.");
-  await limit(env, "photo:all", TOTAL, DAY, "Zoeken met een foto zit voor vandaag vol. Zoek op artiest of titel.");
-
-  const guesses = await look(env, image);
+  const key = keyOf(user);
+  await limit(env, key, PER_MONTH, 32 * DAY, `Je hebt je ${PER_MONTH} foto's voor deze maand gebruikt. Op de 1e kun je weer verder; zoek tot dan op artiest of titel.`);
+  let guesses;
+  try {
+    await limit(env, "photo:all", TOTAL, DAY, "Zoeken met een foto zit voor vandaag vol. Zoek op artiest of titel.");
+    guesses = await look(env, image);
+  } catch (e) {
+    // Een storing kost de gebruiker geen foto.
+    await env.DB.prepare("UPDATE attempts SET count = count - 1 WHERE key = ?").bind(key).run();
+    throw e;
+  }
   const discogs = await client(env, user);
   const found = new Map();
   const find = async (params, max) => {
@@ -83,5 +98,5 @@ export async function identify(env, user, body) {
     if (q) await find({ q }, guesses.length > 1 ? 8 : 20);
   }
   await log(env, user.id, "photo", first ? `${first.artist} - ${first.title}` : null);
-  return json({ q: first ? `${first.artist} ${first.title}`.trim() : "", results: [...found.values()] });
+  return json({ q: first ? `${first.artist} ${first.title}`.trim() : "", results: [...found.values()], left: await photosLeft(env, user) });
 }
