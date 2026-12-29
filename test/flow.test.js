@@ -46,6 +46,7 @@ test("account, lokale collectie, koppelen, synchroniseren en gelijk houden", asy
     assert.equal((await b.api("PUT", `items/${item}/rating`, { rating })).status, 200);
     assert.equal((await b.api("PUT", `items/${item}/rating`, { rating: 6 })).status, 400);
   }
+  assert.deepEqual((await b.api("GET", "releases/1020")).videos, [{ id: "abcdefghijk", title: "Demovideo" }]);
   await b.api("PUT", "releases/1020/note", { note: "=1+1" });
   await b.api("POST", "releases/1020/plays");
   assert.equal((await b.api("GET", "plays")).plays[0].release_id, 1020);

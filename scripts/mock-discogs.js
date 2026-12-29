@@ -96,7 +96,7 @@ export function startMock(port, { pageSize = 5 } = {}) {
       const r = releases.find((x) => x.id === Number(m[1]));
       if (!r) return send(404, {});
       const { cover_image, ...rest } = r;
-      return send(200, { ...rest, images: [{ uri: cover_image }], country: "Netherlands", released: String(r.year), community: { rating: { average: 4.41, count: 318 } }, lowest_price: 17.5, num_for_sale: 23, tracklist: ["A1", "A2", "A3", "B1", "B2"].map((position, i) => ({ type_: "track", position, title: `Demotrack ${i + 1}`, duration: `${3 + i}:${10 + i * 7}` })) });
+      return send(200, { ...rest, images: [{ uri: cover_image }], country: "Netherlands", released: String(r.year), community: { rating: { average: 4.41, count: 318 } }, lowest_price: 17.5, num_for_sale: 23, videos: [{ uri: "https://www.youtube.com/watch?v=abcdefghijk", title: "Demovideo" }, { uri: "https://example.com/geen-video", title: "Fout" }], tracklist: ["A1", "A2", "A3", "B1", "B2"].map((position, i) => ({ type_: "track", position, title: `Demotrack ${i + 1}`, duration: `${3 + i}:${10 + i * 7}` })) });
     }
     if (!signed) return send(401, {});
     if (at === "GET /oauth/identity") return send(200, { id: 42, username: "demo_digger" });

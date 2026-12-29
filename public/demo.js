@@ -68,7 +68,7 @@ export function createDemo() {
       return { pages: 1, results: hits.map((r) => ({ ...r, title: `${r.artist} - ${r.title}`, artist: undefined, country: "Nederland" })) };
     }
     if (at === "GET releases")
-      return { ...release, country: "Nederland", released: String(release.year), community: { average: 4.2, count: 87 }, lowest_price: 14 + release.release_id, for_sale: 9, tracklist: TRACKS.map((title, i) => ({ type: "track", position: i < 4 ? `A${i + 1}` : `B${i - 3}`, title, duration: `${3 + (i % 4)}:${10 + i * 6}` })) };
+      return { ...release, videos: [], country: "Nederland", released: String(release.year), community: { average: 4.2, count: 87 }, lowest_price: 14 + release.release_id, for_sale: 9, tracklist: TRACKS.map((title, i) => ({ type: "track", position: i < 4 ? `A${i + 1}` : `B${i - 3}`, title, duration: `${3 + (i % 4)}:${10 + i * 6}` })) };
     if (at === "POST items") {
       if (body.list === "collection") items = items.filter((i) => !(i.list === "wants" && i.release_id === release.release_id));
       items.push({ ...release, id: `d${next++}`, list: body.list, on_discogs: 0, rating: 0, added_at: Date.now(), note: null });

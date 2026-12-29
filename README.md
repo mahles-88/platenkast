@@ -7,6 +7,8 @@ Je platencollectie in de browser. Maak een account met e-mail of log in met Disc
 - Collectie, ratings en wantlist lopen gelijk met Discogs zodra je koppelt. Notities en draaibeurten staan alleen hier.
 - Zonder koppeling werkt alles lokaal; later kun je die platen alsnog op Discogs zetten.
 
+- Open een plaat om fragmenten van Apple Music of video's van YouTube te beluisteren. De browser zoekt daarvoor artiest en titel op bij Apple; YouTube laadt pas als je op een video klikt.
+
 ## Proberen
 
 Zonder installatie: open `/#/voorbeeld` op de site. Lokaal, zonder sleutels; de demo gebruikt een nagebootste Discogs met verzonnen data:
@@ -28,6 +30,7 @@ Tests: `npm test`. Lokaal met de echte Discogs: kopieer `.env.example` naar `.en
 
 - `api/index.js`: de Vercel-functie, met de code in `src/`
 - `public/`: de interface, zonder framework of buildstap
+- `public/previews.js`: zoekt fragmenten bij Apple, vanuit de browser van de bezoeker
 - `public/shelf.js`: het 3D-schap, met CSS-transforms op gewoon horizontaal scrollen
 - `migrations/`: databaseschema
 - `scripts/mock-discogs.js`: de nagebootste Discogs voor demo en tests

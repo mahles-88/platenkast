@@ -1,4 +1,5 @@
 import { createShelf } from "./shelf.js";
+import { findPreviews } from "./previews.js";
 import { artwork, createDemo } from "./demo.js";
 
 const $app = document.getElementById("app");
@@ -625,6 +626,95 @@ function reset() {
   render();
 }
 
+/* Luisteren: fragmenten van Apple Music per track, en video's die Discogs bij de plaat heeft. */
+let stopListening = () => {};
+
+function addListening({ item, r, rows, sleeve, listening, top }) {
+  const audio = new Audio();
+  audio.preload = "none";
+  const buttons = new Map(); // tracknummer -> knop
+  let clips = [];
+  let current = -1;
+  let playAll = false;
+  const player = h("div", { class: "video" });
+  const main = btn("Luister fragmenten", () => {
+    if (current >= 0) return stop();
+    play(clips.findIndex(Boolean), true);
+  }, "quiet");
+
+  const show = () => {
+    for (const [i, b] of buttons) {
+      const on = i === current;
+      b.setAttribute("aria-pressed", String(on));
+      b.setAttribute("aria-label", `${on ? "Stop" : "Speel"} fragment van ${r.tracklist[i].title}`);
+      rows[i].classList.toggle("current", on);
+    }
+    main.textContent = current >= 0 ? "Stop met luisteren" : "Luister fragmenten";
+    sleeve.classList.toggle("listening", current >= 0);
+  };
+  const stop = () => {
+    current = -1;
+    audio.pause();
+    player.replaceChildren();
+    show();
+  };
+  const play = async (i, all = false) => {
+    stop();
+    current = i;
+    playAll = all;
+    audio.src = clips[i].url;
+    show();
+    try {
+      await audio.play();
+    } catch (e) {
+      // AbortError hoort bij zelf stoppen of doorschakelen.
+      if (e.name === "AbortError" || current !== i) return;
+      stop();
+      toast("Dit fragment kan nu niet worden afgespeeld");
+    }
+  };
+  audio.addEventListener("timeupdate", () => rows[current]?.style.setProperty("--played", `${(audio.currentTime / (audio.duration || 30)) * 100}%`));
+  audio.addEventListener("ended", () => {
+    const next = playAll ? clips.findIndex((c, i) => c && i > current) : -1;
+    if (next >= 0) play(next, true);
+    else stop();
+  });
+  stopListening = () => {
+    stop();
+    audio.removeAttribute("src");
+    stopListening = () => {};
+  };
+
+  const watch = (v) => {
+    stop();
+    player.replaceChildren(h("iframe", { src: `https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1`, title: v.title, allow: "autoplay; encrypted-media; picture-in-picture", allowfullscreen: true }));
+    player.scrollIntoView({ block: "nearest" });
+  };
+  if (r.videos.length) {
+    listening.append(h("h3", {}, "Video’s"), player, h("ul", { class: "videos" }, r.videos.map((v) => h("li", {}, h("button", { type: "button", class: "link", onclick: () => watch(v) }, v.title)))));
+    const tube = btn("Luister op YouTube", () => watch(r.videos[0]), "quiet");
+    tube.dataset.youtube = "";
+    top.append(tube);
+  }
+
+  if (demo || !r.tracklist.length) return;
+  findPreviews({ id: item.release_id, artist: r.artist, title: r.title, tracks: r.tracklist.map((t) => (t.type === "heading" ? "" : t.title)) })
+    .then(({ found, link }) => {
+      if (!sleeve.isConnected || !found.some(Boolean)) return;
+      clips = found;
+      clips.forEach((clip, i) => {
+        if (!clip) return;
+        const b = h("button", { type: "button", class: "play", onclick: () => (current === i ? stop() : play(i)) });
+        buttons.set(i, b);
+        rows[i].append(b);
+      });
+      top.querySelector("[data-youtube]") ? top.querySelector("[data-youtube]").before(main) : top.append(main);
+      listening.prepend(h("p", { class: "soft" }, "Fragmenten via ", link ? h("a", { href: link, target: "_blank", rel: "noopener" }, "Apple Music") : "Apple Music"));
+      show();
+    })
+    .catch(() => {}); // geen fragmenten: de video's blijven over
+}
+
 /* Eén plaat. `item` is een plaat uit de kast of een zoekresultaat. */
 async function openRecord(item) {
   const id = item.id;
@@ -707,6 +797,8 @@ async function openRecord(item) {
     });
     info.append(h("label", {}, "Notitie", note));
   }
+  const listenTop = info.querySelector(".actions") ?? h("div", { class: "actions" });
+  if (!listenTop.parentNode) info.append(listenTop);
   info.append(extra);
   const alike = inCrate ? similar(item) : [];
   if (alike.length) info.append(h("section", {}, h("h3", {}, "Past hierbij uit je kast"), h("ul", { class: "crate small" }, alike.map(tile))));
@@ -719,6 +811,7 @@ async function openRecord(item) {
       toast("Verwijderd");
     }), "danger")));
 
+  stopListening();
   $record.replaceChildren(h("div", { class: "record" }, stage, info));
   $record.showModal();
   $record.scrollTop = 0;
@@ -733,9 +826,15 @@ async function openRecord(item) {
       ["Community", r.community.count ? `${r.community.average.toLocaleString("nl-NL")} gemiddeld uit ${count(r.community.count, "rating", "ratings")}` : ""],
       ["Te koop", r.for_sale ? `${r.for_sale} exemplaren${r.lowest_price ? ` vanaf ${euro.format(r.lowest_price)}` : ""}` : ""],
     ].filter(([, v]) => v);
+    if (!sleeve.isConnected) return;
+    const rows = r.tracklist.map((t) => (t.type === "heading" ? h("li", { class: "heading" }, t.title) : h("li", {}, h("span", { class: "soft" }, t.position), h("span", {}, t.title), h("span", { class: "soft" }, t.duration))));
+    const tracks = h("ol", { class: "tracks" }, rows);
+    const listening = h("div", { class: "listen" });
+    addListening({ item, r, rows, sleeve, listening, top: listenTop });
     extra.replaceChildren(
       h("dl", { class: "facts" }, facts.map(([k, v]) => [h("dt", {}, k), h("dd", {}, String(v))])),
-      h("ol", { class: "tracks" }, r.tracklist.map((t) => t.type === "heading" ? h("li", { class: "heading" }, t.title) : h("li", {}, h("span", { class: "soft" }, t.position), h("span", {}, t.title), h("span", { class: "soft" }, t.duration)))),
+      tracks,
+      listening,
       r.url && h("p", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, "Bekijk op Discogs")),
     );
   } catch (e) {
@@ -745,6 +844,7 @@ async function openRecord(item) {
 
 $record.addEventListener("click", (e) => e.target === $record && $record.close());
 $record.addEventListener("close", () => {
+  stopListening();
   $record.replaceChildren();
   if (me && route()[0] !== "toevoegen") render();
 });

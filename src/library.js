@@ -136,6 +136,10 @@ export async function release(env, user, id) {
     country: r.country,
     released: r.released_formatted || r.released,
     tracklist: (r.tracklist ?? []).map((t) => ({ type: t.type_, position: t.position, title: t.title, duration: t.duration })),
+    videos: (r.videos ?? []).flatMap((v) => {
+      const id = /(?:[?&]v=|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(v.uri ?? "")?.[1];
+      return id ? [{ id, title: v.title ?? "Video" }] : [];
+    }),
     community: { average: r.community?.rating?.average ?? 0, count: r.community?.rating?.count ?? 0 },
     lowest_price: r.lowest_price ?? null,
     for_sale: r.num_for_sale ?? 0,
