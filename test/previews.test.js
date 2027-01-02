@@ -8,6 +8,7 @@ const names = (r) => r.found.map((f) => f && decodeURIComponent(f.url.split("/")
 function apple(t, answers) {
   t.mock.method(globalThis, "fetch", async (url) => {
     const u = new URL(url);
+    assert.equal(u.searchParams.has("media"), false, "Apple stuurt iPhones met media=music door naar de Muziek-app");
     return Response.json({ results: answers[u.pathname === "/lookup" ? "lookup" : u.searchParams.get("entity")] ?? [] });
   });
 }

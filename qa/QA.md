@@ -1,0 +1,76 @@
+# QA-lijst
+
+Vaste controles voor Platenkast. **Auto** draait in `npm run qa` (nagebootste Discogs, ongeveer 15 seconden) of `npm run qa -- --live` (de echte site). **Kijk** beoordeel je zelf op schermbeelden. **Toestel** kan alleen iemand met een echte iPhone.
+
+Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, een test in `qa/run.mjs`.
+
+## Elke ronde
+
+| Nr | Wat moet kloppen | Hoe |
+| --- | --- | --- |
+| A1 | Account maken met e-mail | Auto |
+| A2 | Uitloggen, een fout wachtwoord geeft een melding, goed wachtwoord werkt | Auto |
+| A3 | Inloggen met Discogs haalt collectie en wantlist binnen | Auto |
+| A4 | CSV-download bevat alle platen | Auto |
+| A5 | Account verwijderen; daarna kun je niet meer inloggen | Auto |
+| K1 | Vegen schuift door de kast en opent niets per ongeluk | Auto |
+| K2 | Eerste tik draait de plaat, tweede tik opent hem | Auto |
+| K3 | De hoes vliegt uit de kast en netjes terug | Auto |
+| K4 | Met de muis erboven draait de plaat naar voren | Auto |
+| K5 | Raster en zoeken in de collectie | Auto |
+| P1 | Sterren worden bewaard | Auto |
+| P2 | Draaibeurt tellen en ongedaan maken | Auto |
+| P3 | Notitie wordt bewaard | Auto |
+| P4 | Plaat verwijderen | Auto |
+| P5 | Cijfers en draaigeschiedenis kloppen | Auto |
+| Z1 | Zoeken, op de wantlist zetten en aan de collectie toevoegen | Auto |
+| Z2 | Foto herkent de plaat en telt één scan af | Auto |
+| Z3 | Na 10 scans in een maand is het op | Auto |
+| W1 | Kooplink naar de juiste persing, met prijs | Auto |
+| W2 | Kopen-blok met winkels en prijsverloop over 30 dagen en een jaar | Auto |
+| W3 | Gekocht verhuist de plaat van wantlist naar collectie | Auto |
+| W4 | Dagelijkse prijsmeting werkt alleen met de sleutel | Auto |
+| L1 | Fragmenten spelen af en het lopende nummer is zichtbaar | Auto |
+| L2 | YouTube-video stopt het fragment | Auto |
+| L3 | Sluiten stopt al het geluid | Auto |
+| B1 | Beheer toont gebruikers en activiteit | Auto |
+| B2 | Beheer toont de waarde van collecties | Auto |
+| B3 | Gewone gebruikers komen niet in beheer | Auto |
+| S1 | Niets steekt buiten beeld op 320, 390, 768 en 1280 pixels | Auto |
+| S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
+| S3 | Alles werkt met minder beweging ingeschakeld | Auto |
+| X1 | Geen fouten in de pagina en niets geblokkeerd door het beveiligingsbeleid (verschijnt alleen als het misgaat) | Auto |
+| O1 | Echte site is bereikbaar, met de juiste beveiligingsregels | Auto live |
+| O2 | Zonder login geen gegevens | Auto live |
+| O3 | Testaccount maken | Auto live |
+| O4 | Zoeken bij het echte Discogs | Auto live |
+| O5 | Wantlist toont een echte prijs | Auto live |
+| O6 | Plaat openen, hoes laadt | Auto live |
+| O7 | Testaccount is weer verwijderd | Auto live |
+
+## Eén keer per week
+
+| Nr | Wat moet kloppen | Hoe |
+| --- | --- | --- |
+| V1 | Kast, geopende plaat, wantlist, cijfers en account zien er verzorgd uit op telefoon en laptop | Kijk |
+| V2 | Scrollen en animaties lopen vloeiend, zonder sprongen | Kijk |
+| V3 | Teksten zijn duidelijk Nederlands, zonder fouten | Kijk |
+| V4 | De dagelijkse prijsmeting draaide elke dag (logboek van Vercel) | Kijk |
+
+## Na een grote wijziging
+
+| Nr | Wat moet kloppen | Hoe |
+| --- | --- | --- |
+| T1 | Vegen, tikken en de animatie op een echte iPhone in Safari | Toestel |
+| T2 | Foto maken met de camera; de juiste plaat wordt gevonden | Toestel |
+| T3 | Fragmenten van Apple en YouTube zijn er en zijn hoorbaar op een iPhone | Toestel |
+| T4 | Koppelen en bijwerken met een echt Discogs-account | Toestel |
+| T5 | Knoppen naar bol en Marktplaats geven zinnige resultaten | Toestel |
+
+## Regels
+
+- Een fout melden met: nummer, wat er gebeurde, wat had moeten gebeuren, schermbeeld, en ernst: **hoog** (functie kapot, gegevens weg of open), **midden** (werkt half), **laag** (schoonheidsfout).
+- Draai een mislukte test één keer opnieuw. Slaagt hij dan wel, meld hem als wisselvallig.
+- Pas een test nooit aan om hem te laten slagen, tenzij het gewenste gedrag echt is veranderd.
+- Op de echte site alleen het eigen testaccount gebruiken en dat altijd verwijderen. Geen foto's scannen op de echte site, want dat kost geld.
+- Oplossingen gaan naar de branch `testing`. Naar `main` alleen na akkoord.
