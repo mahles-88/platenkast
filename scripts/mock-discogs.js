@@ -39,9 +39,13 @@ const releases = DATA.split("\n").map((line, i) => {
     id: 1001 + i, title, year: Number(year), artists: [{ name: artist, anv: "", join: "" }],
     formats: [{ name: i % 6 === 4 ? "CD" : "Vinyl", qty: "1", descriptions: ["LP", "Album"] }],
     labels: [{ name: label, catno: `DEMO ${100 + i}` }], genres: [genre], styles: [style], thumb: art(i), cover_image: art(i),
-    barcode: `8712345${String(10000 + i)}0`,
+    barcode: `8712345${String(10000 + i)}0`, master_id: 5001 + i,
   };
 });
+// Andere persingen van Zombie (1011) en Kind Of Blue (1003); die laatste kent op Discogs geen master.
+const pressing = (of, more) => releases.push({ ...releases.find((r) => r.id === of), ...more });
+pressing(1011, { id: 2001, year: 2009, barcode: "712345678904", labels: [{ name: "Knitting Factory", catno: "DEMO 201" }] });
+pressing(1003, { id: 2002, year: 1997, barcode: "8712345200022", master_id: 0, formats: [{ name: "CD", qty: "1", descriptions: ["Album"] }] });
 
 export function startMock(port, { pageSize = 5 } = {}) {
   let nextInstance = 1;
@@ -96,7 +100,7 @@ export function startMock(port, { pageSize = 5 } = {}) {
       const code = url.searchParams.get("barcode");
       const catno = url.searchParams.get("catno");
       const hits = releases.filter((r) => (code ? r.barcode === code : catno ? r.labels[0].catno.replace(/\W/g, "") === catno.replace(/\W/g, "") : `${r.artists[0].name} ${r.title}`.toLowerCase().includes(q)));
-      return send(200, { pagination: { page: 1, pages: 1 }, results: hits.map((r) => ({ id: r.id, title: `${r.artists[0].name} - ${r.title}`, year: String(r.year), country: "Netherlands", format: ["Vinyl", "LP", "Album"], label: [r.labels[0].name], catno: r.labels[0].catno, thumb: r.thumb, cover_image: r.cover_image })) });
+      return send(200, { pagination: { page: 1, pages: 1 }, results: hits.map((r) => ({ id: r.id, master_id: r.master_id, title: `${r.artists[0].name} - ${r.title}`, year: String(r.year), country: "Netherlands", format: ["Vinyl", "LP", "Album"], label: [r.labels[0].name], catno: r.labels[0].catno, thumb: r.thumb, cover_image: r.cover_image })) });
     }
     if ((m = /^GET \/releases\/(\d+)$/.exec(at))) {
       const r = releases.find((x) => x.id === Number(m[1]));

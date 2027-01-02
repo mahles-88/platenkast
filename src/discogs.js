@@ -122,5 +122,6 @@ export function toItem(r) {
     styles: r.styles ?? [],
     thumb: r.thumb || null,
     cover: r.cover_image || r.images?.[0]?.uri || null,
+    master_id: r.master_id || null,
   };
 }
