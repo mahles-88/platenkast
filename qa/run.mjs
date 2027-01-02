@@ -747,6 +747,17 @@ groups.stijl = async (t) => {
       }
       await p.goto(`${t.app.url}/#/toevoegen`); await p.fill(".searchbar input", "blue"); await p.keyboard.press("Enter"); await p.waitForSelector(".results li");
       await measure(p, `zoekresultaten op ${width}`);
+      // Beheer: inloggen, wachtwoord instellen en het overzicht
+      await p.goto(`${t.app.url}/#/beheer/wachtwoord`); await p.click("text=Verzin er een"); await p.click("text=Maak de waarde voor Vercel"); await p.waitForSelector("text=Zet dit in Vercel"); await measure(p, `beheerwachtwoord op ${width}`);
+      await p.goto(`${t.app.url}/#/beheer`); await p.fill("[name=password]", "demo-beheerwachtwoord"); await p.keyboard.press("Enter"); await p.waitForSelector(".people button"); await p.waitForSelector(".feed li");
+      if (await p.locator(".logins summary").isVisible()) await p.click(".logins summary");
+      await measure(p, `beheer op ${width}`);
+      // De voorbeeldkast heeft een prijsalarm
+      const d = await t.open({ viewport: { width, height: 800 }, reducedMotion: "reduce" }, "/?stijl=nieuw#/voorbeeld");
+      await d.waitForSelector(".notice.alarm"); await measure(d, `alarm op ${width}`);
+      const tall = await d.evaluate(() => Math.max(...[...document.querySelectorAll(".bar nav a")].map((e) => e.getBoundingClientRect().height)));
+      if (tall > 48) wide.add(`menu met alarm op ${width}: ${Math.round(tall)}px hoog`);
+      await d.click(".notice.alarm"); await d.waitForSelector(".alarms li"); await measure(d, `alarmlijst op ${width}`);
     }));
     need(!small.size, `tikvlak onder 44 px: ${[...small].join(", ")}`);
   });

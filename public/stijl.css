@@ -21,7 +21,8 @@
 /* Logo in de kop */
 :where([data-stijl="nieuw"]) .bar .brand { display: flex; align-items: center; min-height: 2.75rem; font-size: 1.25rem; }
 :where([data-stijl="nieuw"]) .bar .brand::before { content: ""; width: 1.5rem; height: 1.5625rem; margin-right: .5rem; background: url(/logo.svg) center / contain no-repeat; }
-:where([data-stijl="nieuw"]) .bar nav a { display: grid; place-items: center; min-height: 2.75rem; }
+:where([data-stijl="nieuw"]) .bar nav a { display: flex; align-items: center; justify-content: center; min-height: 2.75rem; }
+:where([data-stijl="nieuw"]) .bar [aria-current] .badge { background: var(--white); color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
 
 /* Knoppen en velden */
 :where([data-stijl="nieuw"]) .btn, :where([data-stijl="nieuw"]) input, :where([data-stijl="nieuw"]) select, :where([data-stijl="nieuw"]) textarea { min-height: 3rem; border-radius: 6px; }
