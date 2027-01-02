@@ -47,7 +47,9 @@ test("beheer opent met het beheerwachtwoord, zonder account", async () => {
   assert.equal(r.cookies.length, 2);
   for (const c of r.cookies) assert.match(c, /; Path=\/api\/admin; HttpOnly; SameSite=Strict; Max-Age=\d+; Secure$/);
   assert.match(r.cookies[0], /^beheer=[0-9a-f]{64};.*Max-Age=28800;/);
-  assert.equal((await b.go("GET", "admin/session")).access, "password");
+  const session = await b.go("GET", "admin/session");
+  assert.equal(session.access, "password");
+  assert.ok(Math.abs(session.until - Date.now() - 8 * 36e5) < 60_000);
   for (const at of ["users", "events"]) assert.equal((await b.go("GET", `admin/${at}`)).status, 200);
   // In de database staan geen bruikbare cookies.
   const { results } = await env.DB.prepare("SELECT id FROM admin_tokens").all();

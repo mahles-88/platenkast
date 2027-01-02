@@ -14,6 +14,9 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | A4 | CSV-download bevat alle platen | Auto |
 | A5 | Account verwijderen; daarna kun je niet meer inloggen | Auto |
 | A6 | Account vertelt dat IP-adressen kort worden bewaard en wat Apple te zien krijgt | Auto |
+| A6 | Na een andere login in hetzelfde tabblad begint alles leeg | Auto |
+| A7 | Idem met een half aangepaste kast | Auto |
+| A8 | Idem terwijl er nog een foto wordt gelezen | Auto |
 | K1 | Vegen schuift door de kast en opent niets per ongeluk | Auto |
 | K2 | Eerste tik draait de plaat, tweede tik opent hem | Auto |
 | K3 | De hoes vliegt uit de kast en netjes terug | Auto |
@@ -24,9 +27,13 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | P3 | Notitie wordt bewaard | Auto |
 | P4 | Plaat verwijderen | Auto |
 | P5 | Cijfers en draaigeschiedenis kloppen | Auto |
+| P6 | Een notitie zonder verbinding gaat niet verloren en wordt alsnog bewaard | Auto |
+| P7 | Een onbewaarde notitie blijft van wie hem typte, ook als een ander op hetzelfde tabblad inlogt | Auto |
+| P8 | Een geopende plaat in de voorbeeldkast toont geen technische resten zoals "undefined" | Auto |
 | Z1 | Zoeken, op de wantlist zetten en aan de collectie toevoegen | Auto |
 | Z2 | Foto herkent de plaat en telt één scan af | Auto |
 | Z3 | Na 10 scans in een maand is het op | Auto |
+| Z4 | Elke scan telt mee in het verbruik van Claude, ook een mislukte | `npm test` |
 | C1 | Barcode scannen: "Deze heb je al", jouw exemplaar draait uit de kast en de camera gaat uit | Auto |
 | C2 | Een andere persing wordt als andere persing gemeld | Auto |
 | C3 | Plaat die je niet hebt: direct toevoegen | Auto |
@@ -45,7 +52,18 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | B5 | In- en uitloggen bij beheer en bij de platenkast staan los van elkaar | Auto |
 | B6 | De pagina voor een nieuw beheerwachtwoord maakt een goede waarde voor Vercel en verstuurt niets | Auto |
 | B7 | Beheer toont wanneer er eerder met het beheerwachtwoord is ingelogd | Auto |
-| S1 | Niets steekt buiten beeld op 320, 390, 768 en 1280 pixels | Auto |
+| B8 | Verloopt de beheersessie of log je elders uit, dan verdwijnen de gegevens van het scherm | Auto |
+| E1 | In de kast naar een vak springen | Auto |
+| E2 | Zoeken beweegt de kast naar de plaat en noemt het vak | Auto |
+| E3 | Hoes met een vinger naar een vak slepen; zijwaarts vegen bladert alleen; ongedaan maken | Auto |
+| E4 | Foto van de kast geeft een voorstel; aanpassen en bewaren werkt | Auto |
+| E5 | Foto van een vak zet herkende platen erin en noemt wat niet in je collectie staat | Auto |
+| E6 | Bij twijfel kies je zelf; ongedaan maken zet alles terug | Auto |
+| E7 | Een ontbrekende plaat van de foto toevoegen; hij komt meteen in het vak | Auto |
+| E8 | Een heel lange vaknaam past op de telefoon | Auto |
+| E9 | Stapel met de muis slepen, buiten de kast loslaten, en aantikken met het toetsenbord | Auto |
+| E10 | Bij elke fotoknop van de kast staat dat Claude van Anthropic de foto leest | Auto |
+| S1 | Niets steekt buiten beeld op 320, 360, 390, 768 en 1280 pixels, ook het menu niet | Auto |
 | S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
 | S3 | Alles werkt met minder beweging ingeschakeld | Auto |
 | X1 | Geen fouten in de pagina en niets geblokkeerd door het beveiligingsbeleid (verschijnt alleen als het misgaat) | Auto |
@@ -72,6 +90,8 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | --- | --- | --- |
 | T1 | Vegen, tikken en de animatie op een echte iPhone in Safari | Toestel |
 | T2 | Foto maken met de camera; de juiste plaat wordt gevonden | Toestel |
+| T6 | Foto van een echte kast en van een vol vak: vorm klopt, ruggen worden herkend | Toestel |
+| T8 | Hoezen naar een vak slepen op een echte iPhone; bladeren in de bak blijft vlot | Toestel |
 | T3 | Fragmenten van Apple en YouTube zijn er en zijn hoorbaar op een iPhone | Toestel |
 | T4 | Koppelen en bijwerken met een echt Discogs-account | Toestel |
 | T5 | Knoppen naar bol en Marktplaats geven zinnige resultaten | Toestel |
