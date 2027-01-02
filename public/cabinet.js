@@ -316,8 +316,8 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
     host.replaceChildren(...[
       hits && h("p", { class: "found", role: "status" }, hits.size ? h("span", {}, `${count(hits.size, "plaat", "platen")} gevonden in `, h("strong", {}, [...new Set(collection().filter((i) => hits.has(i.id)).map((i) => all.find((s) => s.id === i.section_id)?.name ?? "nog geen vak"))].slice(0, 3).join("; "))) : "Niet gevonden. Pas je zoekopdracht of filters aan."),
       drawing.root,
-      at >= 0 ? panel(all[at]) : h("p", { class: "soft hint" }, "Tik op een vak om het te vullen of te bekijken."),
-      rest.length > 0 && h("p", { class: "soft hint" }, rest.map(([, name, n]) => `${name}: ${count(n, "plaat", "platen")}`).join(" · ")),
+      at >= 0 ? panel(all[at]) : h("p", { class: "soft bay-hint" }, "Tik op een vak om het te vullen of te bekijken."),
+      rest.length > 0 && h("p", { class: "soft bay-hint" }, rest.map(([, name, n]) => `${name}: ${count(n, "plaat", "platen")}`).join(" · ")),
       h("div", { class: "cabinet-links" }, h("button", { type: "button", class: "link", onclick: () => { editing = { rows: [...rows] }; draw(); } }, "Kast aanpassen"), h("a", { href: "#/indelen" }, "Platen indelen")),
     ].filter(Boolean));
     // Begin in de oude stand, zodat de kast zichtbaar meedraait.
