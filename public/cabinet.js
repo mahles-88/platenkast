@@ -125,7 +125,7 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
     return [button, input];
   }
   const readable = async (file) => (await shrink(file, { edge: 2560, area: 3_600_000 })).split(",")[1];
-  const quota = () => h("p", { class: "soft" }, me().shelf_left ? `Claude van Anthropic leest de foto; Platenkast bewaart hem niet. Nog ${count(me().shelf_left, "foto", "foto's")} deze maand.` : "Je foto's voor het indelen zijn op voor deze maand. Zelf platen in een vak zetten kan altijd.");
+  const quota = () => h("p", { class: "soft quota" }, me().shelf_left ? `Claude van Anthropic leest de foto; Platenkast bewaart hem niet. Nog ${count(me().shelf_left, "foto", "foto's")} deze maand.` : "Je foto's voor het indelen zijn op voor deze maand. Zelf platen in een vak zetten kan altijd.");
 
   /* Stap 1: de vorm */
   async function shootCabinet(file) {
@@ -178,7 +178,8 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
           host.querySelector(".bay button")?.focus({ preventScroll: true });
         }), "pink"),
         canShoot() && shootButton("Nieuwe foto", shootCabinet, "quiet"),
-        btn("Annuleren", () => { editing = null; draw(); }, "quiet")));
+        btn("Annuleren", () => { editing = null; draw(); }, "quiet")),
+      canShoot() && quota());
   }
 
   /* Stap 2 en 3: een vak vullen */
@@ -389,7 +390,7 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
           await load();
           draw();
         }) }, "Vak verwijderen")),
-      section && !items.length && canShoot() && quota());
+      section && canShoot() && quota());
   }
 
   /* Na een foto staat in de bak wat ermee gebeurde, tot je op Klaar tikt. */
@@ -402,7 +403,8 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
       h("p", { class: "lead", role: "status" }, mine.added.length ? `${count(mine.added.length, "plaat", "platen")} erin gezet.` : mine.already ? "Geen nieuwe platen." : mine.doubt.length ? "Kijk even mee." : "Geen platen herkend. Kom dichterbij en zorg voor goed licht.", mine.already > 0 && ` ${count(mine.already, "stond", "stonden")} er al.`),
       mine.doubt.length > 0 && question(mine.doubt[0]),
       mine.missing.length > 0 && missingList(mine),
-      h("div", { class: "actions" }, shootButton("Nog een foto", (file) => shootSection(section.id, file), "pink"), mine.added.length > 0 && btn("Ongedaan maken", undo, "quiet")));
+      h("div", { class: "actions" }, shootButton("Nog een foto", (file) => shootSection(section.id, file), "pink"), mine.added.length > 0 && btn("Ongedaan maken", undo, "quiet")),
+      quota());
   }
 
   /** Schuift de pagina zo dat de hele kast boven de bak uitkomt, of zo veel als er past. */
