@@ -53,7 +53,10 @@ export async function refreshPrices(env, user) {
   return json({ done: results.length < 9 });
 }
 
-/** Dagelijkse ronde: wat het langst geleden is gemeten gaat voor, binnen de limiet van Discogs. */
+/**
+ * Eén ronde, binnen de limiet van Discogs: wat het langst geleden is gemeten gaat voor, en wat vandaag al is
+ * gemeten wordt overgeslagen. Draait meerdere keren per dag; de tijden staan in vercel.json.
+ */
 export async function dailyPrices(env, request) {
   if (!env.CRON_SECRET || request.headers.get("Authorization") !== `Bearer ${env.CRON_SECRET}`) throw new HttpError(404, "route", "Niet gevonden.");
   await env.DB.prepare("DELETE FROM prices WHERE day < ? OR NOT EXISTS (SELECT 1 FROM items i WHERE i.release_id = prices.release_id AND i.list = 'wants')").bind(ago(KEEP)).run();

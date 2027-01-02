@@ -30,6 +30,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | W2 | Kopen-blok met winkels en prijsverloop over 30 dagen en een jaar | Auto |
 | W3 | Gekocht verhuist de plaat van wantlist naar collectie | Auto |
 | W4 | Dagelijkse prijsmeting werkt alleen met de sleutel | Auto |
+| W5 | De prijsmeting draait in rondes verspreid over de dag; een volgende ronde meet niets dubbel | Auto |
 | L1 | Fragmenten spelen af en het lopende nummer is zichtbaar | Auto |
 | L2 | YouTube-video stopt het fragment | Auto |
 | L3 | Sluiten stopt al het geluid | Auto |

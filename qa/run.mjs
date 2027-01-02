@@ -1,7 +1,7 @@
 // Browsertests van alle functies. Gebruik: npm run qa [groep ...]   of   npm run qa -- --live
 // Zonder --live draait alles tegen de demo met een nagebootste Discogs. De nummers staan in qa/QA.md.
 import { createRequire } from "node:module";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -223,6 +223,14 @@ const groups = {
     await t.check("W4", async () => {
       const at = (auth) => fetch(`${t.app.url}/api/cron`, { headers: auth ? { Authorization: auth } : {} }).then((r) => r.status);
       need((await at()) === 404 && (await at("Bearer fout")) === 404 && (await at("Bearer demo-cron")) === 200, "dagelijkse meting is niet goed afgeschermd");
+    });
+    await t.check("W5", async () => {
+      const rounds = JSON.parse(readFileSync("vercel.json", "utf8")).crons.filter((c) => c.path === "/api/cron");
+      need(rounds.length === 8, `${rounds.length} rondes per dag ingesteld`);
+      const round = () => fetch(`${t.app.url}/api/cron`, { headers: { Authorization: "Bearer demo-cron" } }).then((r) => r.json());
+      await round();
+      const { measured } = await round();
+      need(measured === 0, `volgende ronde mat ${measured} platen dubbel`);
     });
   },
 
