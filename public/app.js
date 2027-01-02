@@ -145,7 +145,7 @@ async function runSync() {
   }
   syncing = null;
   // Niet hertekenen terwijl iemand zoekt of typt.
-  if (!["toevoegen", "beheer"].includes(route()[0])) render();
+  if (route()[0] !== "toevoegen" && !document.querySelector(".gate")) render();
   else showSync();
 }
 
