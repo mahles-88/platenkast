@@ -392,7 +392,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .bar nav a { position: relative; }
   .badge { position: absolute; top: -.35rem; right: -.35rem; margin: 0; }
   .notice.alarm { margin-bottom: .8rem; }
-  main:has(.notice.alarm) .shelf { height: clamp(14rem, calc(100dvh - 30.5rem), min(30rem, 104vw)); }
+  main:has(.notice.alarm) .shelf { height: clamp(14rem, calc(100dvh - 33.4rem), min(30rem, 104vw)); }
   .alarms li { grid-template-columns: 4rem 1fr; }
   .alarms .actions { grid-column: 1 / -1; }
   .alarms .actions .btn { flex: 1; }
