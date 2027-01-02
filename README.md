@@ -24,8 +24,22 @@ Tests: `npm test`. Lokaal met de echte Discogs: kopieer `.env.example` naar `.en
 2. Voeg onder Storage een Turso-database toe en verbind die met het project (`TURSO_DATABASE_URL` en `TURSO_AUTH_TOKEN`).
 3. Maak een app op https://www.discogs.com/settings/developers en zet `DISCOGS_KEY` en `DISCOGS_SECRET` als environment variables.
 4. Zet `TOKEN_KEY` (`openssl rand -base64 32`). Verander die later niet: gekoppelde accounts moeten dan opnieuw koppelen.
-5. Zet `ADMIN_CODE_HASH`: de SHA-256 van een lange willekeurige code. Open ingelogd `/#/beheer/CODE` om beheerder te worden. Dat kan één keer.
+5. Stel het beheerwachtwoord in, zie hieronder.
 6. Deploy. De build voert de migraties uit.
+
+## Beheer
+
+Beheer staat op `/#/beheer` en heeft een eigen wachtwoord, los van Discogs en van je eigen account. Je blijft 8 uur ingelogd.
+
+Instellen of vergeten:
+
+1. Open `/#/beheer/wachtwoord`, laat een wachtwoord verzinnen en bewaar het in je wachtwoordbeheerder. De pagina maakt er een hash van, in je browser; er wordt niets verstuurd.
+2. Zet die hash in Vercel als `ADMIN_PASSWORD_HASH`. Voor de echte site bij Production, voor de testsite bij Preview met branch `testing`. Gebruik twee verschillende wachtwoorden.
+3. Zet de site opnieuw online (Redeploy). Alle oude beheersessies vervallen dan.
+
+Ontbreekt de hash of klopt hij niet, dan blijft beheer dicht; dat staat dan in het logboek van Vercel. Na te veel pogingen moet je een kwartier wachten. Een browser waarin je al eens hebt ingelogd heeft een eigen teller, dus pogingen van anderen houden je daar niet tegen.
+
+De oude weg werkt voorlopig ook nog: een account dat beheerder is, opent beheer via Account. Dat word je één keer, door ingelogd `/#/beheer/CODE` te openen; `ADMIN_CODE_HASH` is de SHA-256 van die code.
 
 ## Testen
 
@@ -40,6 +54,7 @@ De vaste controles staan in `qa/QA.md` (functies) en `qa/SAFETY.md` (veiligheid 
 - `public/previews.js`: zoekt fragmenten bij Apple, vanuit de browser van de bezoeker
 - `public/shelf.js`: het 3D-schap, met CSS-transforms op gewoon horizontaal scrollen
 - `src/admin.js`: beheerpagina en activiteiten (90 dagen bewaard)
+- `src/admin-login.js`: de losse login voor beheer; `public/adminhash.js` maakt de hash in de browser
 - `src/prices.js`: meet dagelijks de laagste vraagprijs op Discogs voor platen op wantlists, voor het verloop over 30 dagen en een jaar
 - `migrations/`: databaseschema
 - `scripts/mock-discogs.js`: de nagebootste Discogs voor demo en tests

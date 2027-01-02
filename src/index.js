@@ -34,12 +34,11 @@ async function route(request, env) {
   if (at === "GET me" && user) await seen(env, user);
   if (at === "GET me")
     return json({ user: user && { name: user.name, email: user.email, discogs: user.discogs_username, synced_at: user.synced_at, photo: Boolean(env.ANTHROPIC_API_KEY), photos_left: await photosLeft(env, user), photos_max: PER_MONTH, admin: Boolean(user.is_admin) } });
+  if (name === "admin") return admin(env, request, user, id, url.searchParams, body);
   if (!user) throw new HttpError(401, "session", "Log eerst in.");
   const linked = () => {
     if (!user.discogs_id) throw new HttpError(400, "not_linked", "Koppel eerst je Discogs-account.");
   };
-
-  if (name === "admin") return admin(env, user, request.method, id, url.searchParams, body);
 
   switch (at) {
     case "GET items": return json({ items: await lib.listItems(env, user) });

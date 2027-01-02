@@ -2,6 +2,7 @@ import { createShelf } from "./shelf.js";
 import { findPreviews } from "./previews.js";
 import { fly, frameOf } from "./flight.js";
 import { artwork, createDemo } from "./demo.js";
+import { adminHash, inventPassword } from "./adminhash.js";
 
 const $app = document.getElementById("app");
 const $record = document.getElementById("record");
@@ -22,7 +23,7 @@ function h(tag, props = {}, ...children) {
 }
 
 async function api(method, path, body) {
-  if (demo) return demo(method, path, body);
+  if (demo && !path.startsWith("admin/")) return demo(method, path, body);
   let res;
   try {
     res = await fetch(`/api/${path}`, {
@@ -144,7 +145,7 @@ async function runSync() {
   }
   syncing = null;
   // Niet hertekenen terwijl iemand zoekt of typt.
-  if (route()[0] !== "toevoegen") render();
+  if (!["toevoegen", "beheer"].includes(route()[0])) render();
   else showSync();
 }
 
@@ -735,7 +736,115 @@ function account() {
   ];
 }
 
-/* Beheer: alleen voor de beheerder; de server controleert dat bij elk verzoek. */
+/* Beheer: een eigen ingang, los van Discogs en van je eigen account. De server controleert de toegang bij elk verzoek. */
+async function adminApi(method, path) {
+  try {
+    return await api(method, `admin/${path}`);
+  } catch (e) {
+    // Verlopen of ingetrokken: terug naar het inlogscherm.
+    if (["admin_session", "route"].includes(e.code) && route()[0] === "beheer") {
+      render();
+      throw new Error("Je beheersessie is verlopen. Log opnieuw in.");
+    }
+    throw e;
+  }
+}
+
+function adminPage(sub) {
+  const out = h("div", { class: "actions" });
+  const main = h("main", {}, h("p", { class: "lead", role: "status" }, "Laden"));
+  const open = async () => {
+    const code = me && !demo && sessionStorage.getItem("beheer");
+    if (code) {
+      sessionStorage.removeItem("beheer");
+      try {
+        await api("POST", "admin/claim", { code });
+        me = (await api("GET", "me")).user;
+        toast("Je bent nu beheerder");
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+    if (sub === "wachtwoord") return main.replaceChildren(...adminPassword());
+    const { access } = await api("GET", "admin/session");
+    if (!main.isConnected) return;
+    if (!access || (sub === "inloggen" && access !== "password")) return main.replaceChildren(...adminDoor());
+    if (access === "password") out.append(btn("Uitloggen", act(async () => { await api("POST", "admin/logout"); history.replaceState(null, "", "#/beheer/inloggen"); render(); }), "quiet"));
+    else out.append(h("a", { class: "btn quiet", href: "#/account" }, "Mijn account"));
+    const notice = access === "account" && h("div", { class: "notice" }, h("span", {}, "Je bent hier via je eigen account. Beheer heeft nu ook een eigen login."), h("a", { class: "btn", href: "#/beheer/inloggen" }, "Probeer de nieuwe login"));
+    main.replaceChildren(...[notice, ...adminScreen()].filter(Boolean));
+  };
+  open().catch((e) => main.replaceChildren(h("p", { class: "lead", role: "alert" }, e.message), btn("Opnieuw proberen", render)));
+  return [
+    h("header", { class: "bar" }, h("a", { class: "brand", href: "#/beheer" }, "Platenkast beheer", location.hostname.startsWith("test.") && h("span", { class: "test" }, "Test")), out),
+    main,
+  ];
+}
+
+function adminDoor() {
+  const error = h("p", { class: "error", role: "alert" });
+  const password = h("input", { name: "password", type: "password", required: true, maxlength: 200, autocomplete: "current-password" });
+  const submit = h("button", { class: "btn" }, "Inloggen");
+  const send = async (e) => {
+    e.preventDefault();
+    submit.disabled = true;
+    error.textContent = "";
+    try {
+      await api("POST", "admin/login", { password: password.value });
+      history.replaceState(null, "", "#/beheer");
+      render();
+    } catch (err) {
+      error.textContent = err.message;
+    }
+    submit.disabled = false;
+  };
+  // De verborgen naam houdt dit wachtwoord in een wachtwoordbeheerder apart van je eigen account.
+  const name = h("input", { name: "username", value: "beheer", autocomplete: "username", readonly: true, hidden: true });
+  return [h("div", { class: "gate" },
+    h("h1", {}, "Inloggen bij beheer"),
+    h("p", {}, "Dit staat los van je eigen platenkast en van Discogs."),
+    h("form", { onsubmit: send }, name, h("label", {}, "Beheerwachtwoord", password), error, submit),
+    h("a", { href: "#/beheer/wachtwoord" }, "Wachtwoord instellen of vergeten"))];
+}
+
+/** Maakt de waarde die de eigenaar zelf in Vercel zet. Er gaat niets naar de server. */
+function adminPassword() {
+  const password = h("input", { name: "password", required: true, minlength: 16, maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
+  const result = h("textarea", { readonly: true, rows: 4, "aria-label": "Waarde voor Vercel" });
+  const done = h("section", { hidden: true },
+    h("h2", {}, "Zet dit in Vercel"),
+    result,
+    btn("Kopieer", act(async () => { await navigator.clipboard.writeText(result.value); toast("Gekopieerd"); }), "quiet"),
+    h("ol", {},
+      h("li", {}, "Open in Vercel het project platenkast, dan Settings en Environment Variables."),
+      h("li", {}, "Voeg toe of wijzig: ", h("code", {}, "ADMIN_PASSWORD_HASH"), ". Plak de waarde hierboven."),
+      h("li", {}, "Voor de echte site kies je alleen Production. Voor de testsite kies je alleen Preview, met branch testing. Gebruik voor elk een eigen wachtwoord."),
+      h("li", {}, "Zet de site opnieuw online: Deployments, de nieuwste van die omgeving, Redeploy. Daarna werkt het nieuwe wachtwoord en moet iedereen bij beheer opnieuw inloggen.")));
+  const clear = () => { done.hidden = true; result.value = ""; };
+  password.addEventListener("input", clear);
+  const make = h("button", { class: "btn" }, "Maak de waarde voor Vercel");
+  const send = async (e) => {
+    e.preventDefault();
+    make.disabled = true;
+    try {
+      result.value = await adminHash(password.value);
+      done.hidden = false;
+      done.scrollIntoView({ block: "nearest" });
+    } catch {
+      toast("Dat lukte niet in deze browser.");
+    }
+    make.disabled = false;
+  };
+  return [h("div", { class: "gate" },
+    h("h1", {}, "Beheerwachtwoord instellen"),
+    h("p", {}, "Bewaar het wachtwoord eerst in je wachtwoordbeheerder. Het blijft op dit toestel. Alleen wie bij Vercel kan, kan het instellen."),
+    h("form", { onsubmit: send },
+      h("label", {}, "Nieuw beheerwachtwoord", password, h("span", { class: "soft" }, "Minstens 16 tekens")),
+      h("div", { class: "actions" }, btn("Verzin er een", () => { password.value = inventPassword(); clear(); }, "quiet"), make)),
+    done,
+    h("a", { href: "#/beheer/inloggen" }, "Terug naar inloggen"))];
+}
+
 const DID = {
   signup: "maakte een account", login: "logde in", link: "koppelde Discogs", unlink: "ontkoppelde Discogs", sync: "werkte bij met Discogs",
   add: "voegde toe", want: "zette op de wantlist", remove: "verwijderde", unwant: "haalde van de wantlist", unrate: "wiste de rating van",
@@ -775,7 +884,7 @@ function adminScreen() {
   const loadMore = async () => {
     const mine = ticket;
     const params = new URLSearchParams({ ...(chosen && { user: chosen.id }), ...(next && { before: next }) });
-    const data = await api("GET", `admin/events?${params}`);
+    const data = await adminApi("GET", `events?${params}`);
     if (mine !== ticket) return;
     next = data.next;
     more.hidden = !next;
@@ -806,15 +915,7 @@ function adminScreen() {
   search.addEventListener("input", drawPeople);
   more.addEventListener("click", act(loadMore));
   const open = async () => {
-    const code = sessionStorage.getItem("beheer");
-    if (code) {
-      sessionStorage.removeItem("beheer");
-      await api("POST", "admin/claim", { code });
-      me = (await api("GET", "me")).user;
-      toast("Je bent nu beheerder");
-    }
-    if (!me.admin) return void (location.hash = "#/account");
-    users = (await api("GET", "admin/users")).users;
+    users = (await adminApi("GET", "users")).users;
     const week = (key) => users.filter((u) => u[key] > Date.now() - 7 * 864e5).length;
     summary.textContent = `${count(users.length, "gebruiker", "gebruikers")}. In de afgelopen week ${week("last_seen") === 1 ? "was er 1" : `waren er ${week("last_seen")}`} actief en ${week("created_at") === 1 ? "kwam er 1" : `kwamen er ${week("created_at")}`} bij.`;
     show(null);
@@ -1158,8 +1259,9 @@ function render() {
     return render();
   }
   // De code blijft bewaard tijdens het inloggen, ook via Discogs, en verdwijnt uit de adresbalk.
-  if (name === "beheer" && code) sessionStorage.setItem("beheer", code);
-  if ((name === "beheer" && code) || (me && !demo && name !== "beheer" && sessionStorage.getItem("beheer"))) {
+  const claiming = name === "beheer" && code && !["inloggen", "wachtwoord"].includes(code);
+  if (claiming) sessionStorage.setItem("beheer", code);
+  if (claiming || (me && !demo && name !== "beheer" && sessionStorage.getItem("beheer"))) {
     history.replaceState(null, "", "#/beheer");
     return render();
   }
@@ -1173,13 +1275,16 @@ function render() {
     if (demo) return;
     return render();
   }
+  if (name === "beheer" && (me || code || !sessionStorage.getItem("beheer"))) {
+    document.title = "Beheer | Platenkast";
+    return $app.replaceChildren(...adminPage(code));
+  }
   if (!me) {
     document.title = "Platenkast";
     return $app.replaceChildren(welcome());
   }
-  const beheer = name === "beheer" && !demo;
-  const current = beheer ? "account" : SCREENS[name] ? name : "";
-  const [heading, screen] = beheer ? ["Beheer", adminScreen] : SCREENS[current];
+  const current = SCREENS[name] ? name : "";
+  const [heading, screen] = SCREENS[current];
   document.title = `${heading} | Platenkast`;
   $app.replaceChildren(
     h("header", { class: "bar" }, h("a", { class: "brand", href: "#/" }, "Platenkast", location.hostname.startsWith("test.") && h("span", { class: "test" }, "Test")), h("nav", { "aria-label": "Hoofdmenu" }, Object.entries(SCREENS).map(([key, [text]]) => h("a", { href: `#/${key}`, "aria-current": key === current && "page" }, text)))),
