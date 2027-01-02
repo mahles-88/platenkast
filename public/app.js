@@ -294,6 +294,35 @@ function priceTrend(id) {
   };
   return [row("Afgelopen 30 dagen", p.month, 30), row("Afgelopen jaar", p.year, 365)];
 }
+/* Notities die nog niet op de server staan, bijvoorbeeld zonder verbinding. Elk concept hoort bij één gebruiker. */
+const drafts = new Map();
+const saving = new Set();
+const who = () => me && (demo ? "voorbeeld" : me.email || `discogs:${me.discogs}`);
+const draftKey = (owner, release) => `${release} ${owner}`;
+async function saveNote(owner, release, text) {
+  const key = draftKey(owner, release);
+  drafts.set(key, { owner, release, text });
+  // Is iemand anders ingelogd, of niemand, dan wacht het concept op zijn eigenaar.
+  if (saving.has(key) || who() !== owner) return;
+  saving.add(key);
+  try {
+    while (drafts.has(key) && who() === owner) {
+      const sent = drafts.get(key);
+      const saved = (await api("PUT", `releases/${release}/note`, { note: sent.text })).note;
+      if (drafts.get(key) === sent) drafts.delete(key);
+      if (who() !== owner) return;
+      for (const i of items) if (i.release_id === release) i.note = saved;
+    }
+    if (who() === owner) toast("Notitie bewaard");
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    saving.delete(key);
+  }
+}
+const sendDrafts = () => { for (const d of [...drafts.values()]) if (d.owner === who()) saveNote(d.owner, d.release, d.text); };
+window.addEventListener("online", sendDrafts);
+
 const away = (href, text, props) => h("a", { href, target: "_blank", rel: "noopener noreferrer", ...props }, text);
 
 function tile(item) {
@@ -924,6 +953,7 @@ function reset() {
   me = null;
   demo = null;
   items = [];
+  drafts.clear();
   lastSearch = { q: "", page: 1, pages: 0, results: null };
   Object.assign(filters, { q: "", format: "", genre: "", label: "", decade: "", sort: "added" });
   location.hash = "#/";
@@ -1149,16 +1179,12 @@ async function openRecord(item, source) {
       info.append(h("section", { class: "shops" }, h("h3", {}, "Kopen"), offer, trend, !demo && h("div", { class: "actions" }, away(to.discogs, "Discogs", { class: "btn pink" }), away(to.bol, "Zoek op bol", { class: "btn quiet" }), away(to.marktplaats, "Zoek op Marktplaats", { class: "btn quiet" }))));
     }
     const note = h("textarea", { rows: 3, maxlength: 5000, placeholder: "Waar gekocht, staat van de hoes, uitgeleend aan" });
-    note.value = item.note ?? "";
-    note.addEventListener("change", async () => {
-      try {
-        const saved = (await api("PUT", `releases/${item.release_id}/note`, { note: note.value })).note;
-        for (const i of items) if (i.release_id === item.release_id) i.note = saved;
-        toast("Notitie bewaard");
-      } catch (e) {
-        toast(e.message);
-      }
-    });
+    const owner = who();
+    const draft = () => drafts.get(draftKey(owner, item.release_id));
+    note.value = draft()?.text ?? item.note ?? "";
+    note.addEventListener("change", () => saveNote(owner, item.release_id, note.value));
+    // Mislukte het bewaren eerder, dan is verlaten van het veld een nieuwe poging.
+    note.addEventListener("blur", () => draft() && saveNote(owner, item.release_id, note.value));
     info.append(h("label", {}, "Notitie", note));
   }
   const listenTop = info.querySelector(".actions") ?? h("div", { class: "actions" });
@@ -1202,7 +1228,7 @@ async function openRecord(item, source) {
       h("dl", { class: "facts" }, facts.map(([k, v]) => [h("dt", {}, k), h("dd", {}, String(v))])),
       tracks,
       listening,
-      r.url && h("p", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, "Bekijk op Discogs")),
+      r.url ? h("p", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, "Bekijk op Discogs")) : "",
     );
   } catch (e) {
     offer.textContent = "De prijs is nu niet op te halen.";
@@ -1285,6 +1311,7 @@ const SIX_HOURS = 6 * 60 * 60 * 1000;
 async function start() {
   me = (await api("GET", "me")).user;
   if (me) await load();
+  sendDrafts();
   render();
   if (me?.discogs && Date.now() - (me.synced_at ?? 0) > SIX_HOURS) runSync();
 }

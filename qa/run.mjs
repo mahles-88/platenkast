@@ -142,6 +142,7 @@ const groups = {
       await p.touchscreen.tap(mid, y);
       await p.waitForSelector(".tracks li");
     });
+    await t.check("P8", async () => { const odd = (await p.innerText("dialog")).match(/undefined|null|NaN|\[object/); need(!odd, `er staat "${odd}" in de geopende plaat`); });
     await t.check("K3", async () => { await t.landed(p); await t.close(p); need((await p.locator(".flyer").count()) === 0, "losse hoes blijft staan"); });
     const d = await t.open(DESK, "/#/voorbeeld");
     await d.waitForSelector(".caption .open");
@@ -174,6 +175,41 @@ const groups = {
       await p.tap("text=Ik draai deze nu"); await p.waitForSelector(".plays:has-text('1 keer gedraaid')");
     });
     await t.check("P3", async () => { await p.fill("textarea", "Gekocht op de markt"); await p.locator("textarea").blur(); await p.waitForSelector("text=Notitie bewaard"); need((await first()).some((i) => i.note === "Gekocht op de markt"), "notitie niet bewaard"); });
+    await t.check("P6", async () => {
+      const kept = async (text) => { for (let i = 0; i < 20; i++) { if ((await first()).some((x) => x.note === text)) return true; await p.waitForTimeout(100); } return false; };
+      await p.context().setOffline(true);
+      await p.fill("textarea", "Zonder bereik"); await p.locator("textarea").blur(); await p.waitForSelector("#toast:has-text('Geen verbinding')");
+      await t.close(p); await p.locator(".crate button").first().tap(); await p.waitForSelector("dialog textarea"); await t.landed(p);
+      need((await p.inputValue("textarea")) === "Zonder bereik", "getypte notitie is weg na heropenen");
+      await p.context().setOffline(false);
+      need(await kept("Zonder bereik"), "notitie niet alsnog bewaard");
+    });
+    await t.check("P7", async () => {
+      const pass = "lang genoeg wachtwoord", [a, b] = ["a", "b"].map((n) => `${n}${randomBytes(5).toString("hex")}@example.com`);
+      const q = await t.open(PHONE);
+      const notes = async () => (await t.call(q, "GET", "items")).items.map((i) => i.note ?? "");
+      const login = async (email) => { await q.fill("[name=email]", email); await q.fill("[name=password]", pass); await q.tap("button:has-text('Inloggen')"); await q.waitForSelector("nav"); };
+      for (const email of [b, a]) { await t.call(q, "POST", "signup", { email, password: pass, name: "Test" }); await t.call(q, "POST", "items", { release_id: 1001 }); }
+      await q.goto(`${t.app.url}/#/`); await q.reload();
+      await q.tap("text=Raster"); await q.locator(".crate button").first().tap(); await q.waitForSelector(".tracks li"); await t.landed(q);
+      // De sessie verloopt terwijl A typt; B logt in op hetzelfde tabblad.
+      await q.context().clearCookies();
+      await q.fill("textarea", "Van A"); await q.locator("textarea").blur();
+      await q.waitForSelector(".door"); await login(b);
+      await q.evaluate(() => { dispatchEvent(new Event("online")); document.querySelector("dialog textarea")?.dispatchEvent(new Event("change")); });
+      await q.waitForTimeout(500);
+      need(!(await notes()).join(""), "notitie van A staat bij B");
+      await q.tap("text=Raster"); await q.locator(".crate button").first().tap(); await q.waitForSelector("dialog textarea"); await t.landed(q);
+      need((await q.inputValue("dialog textarea")) === "", "B ziet de notitie van A");
+      await t.close(q);
+      // Logt A weer in, dan wordt zijn notitie alsnog bewaard.
+      await q.context().clearCookies();
+      await q.evaluate(() => { location.hash = "#/wantlist"; }); await t.call(q, "GET", "items");
+      await q.evaluate(() => document.querySelector("nav a[href='#/']")?.click());
+      await q.locator(".crate button, .caption .open").first().tap(); await q.waitForSelector(".door"); await login(a);
+      for (let i = 0; i < 20 && !(await notes()).includes("Van A"); i++) await q.waitForTimeout(100);
+      need((await notes()).includes("Van A"), "notitie van A is verloren");
+    });
     await t.check("P5", async () => { await t.close(p); await p.tap("nav >> text=Cijfers"); await p.waitForSelector("text=Je hebt 2 platen"); await p.waitForSelector("text=Draaigeschiedenis"); });
     await t.check("P4", async () => {
       await p.tap("nav >> text=Collectie");
