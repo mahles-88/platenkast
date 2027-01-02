@@ -2,6 +2,7 @@ import { HttpError, json } from "./http.js";
 import { client, toItem } from "./discogs.js";
 import { record } from "./prices.js";
 import { log } from "./admin.js";
+import { keepPlaces, listSections, movePlace } from "./sections.js";
 
 const COLUMNS = ["artist", "title", "year", "format", "label", "catno", "genres", "styles", "thumb", "cover", "master_id"];
 const nameOf = (i) => `${i.artist} - ${i.title}`;
@@ -22,8 +23,9 @@ async function findItem(env, user, id) {
 export async function listItems(env, user) {
   const { results } = await env.DB.prepare(
     `SELECT i.id, i.list, i.release_id, i.on_discogs, i.rating, i.added_at, ${COLUMNS.map((c) => "i." + c).join(", ")},
-            n.body AS note, a.max_price AS alert, COALESCE(p.plays, 0) AS plays, p.last_played
+            n.body AS note, a.max_price AS alert, COALESCE(p.plays, 0) AS plays, p.last_played, pl.section_id
      FROM items i
+     LEFT JOIN placements pl ON pl.item_id = i.id
      LEFT JOIN notes n ON n.user_id = i.user_id AND n.release_id = i.release_id
      LEFT JOIN alerts a ON a.user_id = i.user_id AND a.release_id = i.release_id AND i.list = 'wants'
      LEFT JOIN (SELECT release_id, COUNT(*) AS plays, MAX(played_at) AS last_played FROM plays WHERE user_id = ?1 GROUP BY release_id) p
@@ -96,6 +98,7 @@ async function drop(env, user, item) {
 export async function removeItem(env, user, itemId) {
   const item = await findItem(env, user, itemId);
   await drop(env, user, item);
+  await env.DB.prepare("DELETE FROM placements WHERE item_id = ?").bind(item.id).run();
   await log(env, user.id, item.list === "wants" ? "unwant" : "remove", nameOf(item));
   return json({ ok: true });
 }
@@ -208,8 +211,8 @@ export async function sync(env, user, body) {
   // Eén query per pagina scheelt honderd losse inserts over het netwerk.
   const statements = [
     env.DB.prepare(
-      `INSERT INTO items (user_id, list, on_discogs, sync_run, ${cols})
-       SELECT ?1, ?2, 1, ?3, ${cols.map((c) => `value ->> '${c}'`)} FROM json_each(?4) WHERE true
+      `INSERT INTO items (user_id, list, on_discogs, sync_run, fresh, ${cols})
+       SELECT ?1, ?2, 1, ?3, ?2 = 'collection', ${cols.map((c) => `value ->> '${c}'`)} FROM json_each(?4) WHERE true
        ON CONFLICT ${target} DO UPDATE SET on_discogs = 1, sync_run = excluded.sync_run, folder_id = excluded.folder_id,
          rating = excluded.rating, added_at = excluded.added_at, ${COLUMNS.map((c) => `${c} = excluded.${c}`)}`,
     ).bind(user.id, list, run, JSON.stringify(payload)),
@@ -222,8 +225,10 @@ export async function sync(env, user, body) {
     statements.push(
       env.DB.prepare("DELETE FROM items WHERE user_id = ? AND list = ? AND on_discogs = 1 AND sync_run IS NOT ?").bind(user.id, list, run),
     );
-    if (list === "collection") next = { run, list: "wants", page: 1 };
-    else
+    if (list === "collection") {
+      statements.push(...keepPlaces(env, user));
+      next = { run, list: "wants", page: 1 };
+    } else
       statements.push(
         env.DB.prepare("DELETE FROM alerts WHERE user_id = ?1 AND release_id NOT IN (SELECT release_id FROM items WHERE user_id = ?1 AND list = 'wants')").bind(user.id),
       );
@@ -256,7 +261,7 @@ export async function push(env, user) {
   const { results } = await env.DB.prepare("SELECT * FROM items WHERE user_id = ? AND on_discogs = 0 ORDER BY added_at LIMIT 10").bind(user.id).all();
   const api = await client(env, user);
   for (const item of results) {
-    const twin = await env.DB.prepare("SELECT * FROM items WHERE user_id = ? AND release_id = ? AND list = ? AND on_discogs = 1 LIMIT 1")
+    const twin = await env.DB.prepare("SELECT * FROM items WHERE user_id = ? AND release_id = ? AND list = ? AND on_discogs = 1 ORDER BY id IN (SELECT item_id FROM placements) LIMIT 1")
       .bind(user.id, item.release_id, item.list)
       .first();
     if (twin) {
@@ -264,7 +269,7 @@ export async function push(env, user) {
         await api.rate(twin, item.rating);
         await env.DB.prepare("UPDATE items SET rating = ? WHERE id = ?").bind(item.rating, twin.id).run();
       }
-      await env.DB.prepare("DELETE FROM items WHERE id = ?").bind(item.id).run();
+      await env.DB.batch([...movePlace(env, item.id, twin.id), env.DB.prepare("DELETE FROM items WHERE id = ?").bind(item.id)]);
       continue;
     }
     let instance = null;
@@ -281,13 +286,14 @@ export async function push(env, user) {
 }
 
 export async function exportCsv(env, user) {
-  const cols = ["list", "artist", "title", "year", "format", "label", "catno", "rating", "plays", "note", "release_id"];
+  const cols = ["list", "artist", "title", "year", "format", "label", "catno", "rating", "plays", "note", "release_id", "section"];
   // Een apostrof voorkomt dat Excel een titel als formule uitvoert.
   const cell = (v) => {
     const s = String(v ?? "");
     return `"${(/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replaceAll('"', '""')}"`;
   };
-  const rows = (await listItems(env, user)).map((i) => cols.map((c) => cell(i[c])).join(","));
+  const names = new Map((await listSections(env, user)).map((s) => [s.id, s.name]));
+  const rows = (await listItems(env, user)).map((i) => ({ ...i, section: names.get(i.section_id) })).map((i) => cols.map((c) => cell(i[c])).join(","));
   return new Response("\ufeff" + [cols.join(","), ...rows].join("\r\n"), {
     headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="platenkast.csv"', "Cache-Control": "no-store" },
   });
