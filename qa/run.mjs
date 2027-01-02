@@ -416,20 +416,32 @@ const groups = {
       await a.evaluate(() => dispatchEvent(new Event("focus")));
       await a.waitForSelector("text=Beheerwachtwoord");
       need(!(await left()), "gegevens blijven staan na uitloggen");
-      // De tijd is om terwijl de pagina open staat.
-      await t.call(a, "POST", "admin/login", { password: "demo-beheerwachtwoord" });
-      let first = true;
-      await a.route("**/api/admin/session", async (r) => {
-        const json = first ? { access: "password", until: Date.now() + 1000 } : { access: null, until: null };
-        first = false;
-        await r.fulfill({ json });
-      });
-      await a.reload();
-      await a.waitForSelector(".people button");
+      // De acht uur zijn om terwijl de pagina open staat.
+      const enterAgain = async () => { await t.call(a, "POST", "admin/login", { password: "demo-beheerwachtwoord" }); await a.reload(); await a.waitForSelector(".people button"); };
+      await a.clock.install();
+      await enterAgain();
+      await t.call(a, "POST", "admin/logout");
+      need(await left(), "lijst is al weg voordat de tijd om is");
+      await a.clock.fastForward("08:01:00");
       await a.waitForSelector("text=Beheerwachtwoord");
       need(!(await left()), "gegevens blijven staan na verlopen");
-      await a.unroute("**/api/admin/session");
-      await t.call(a, "POST", "admin/logout");
+      // Traag uitloggen: het scherm is leeg voordat de server antwoordt, en een tweede tabblad volgt vanzelf.
+      await enterAgain();
+      const other = await a.context().newPage();
+      await other.goto(`${t.app.url}/#/beheer`);
+      await other.waitForSelector(".people button");
+      let answer;
+      const held = new Promise((ok) => { answer = ok; });
+      await a.route("**/api/admin/logout", async (r) => { await held; await r.continue(); });
+      await a.tap("button:has-text('Uitloggen')");
+      await a.waitForFunction(() => document.querySelector("main")?.textContent === "Uitloggen");
+      need(!(await left()), "gegevens blijven staan tijdens het uitloggen");
+      answer();
+      await a.waitForSelector("text=Beheerwachtwoord");
+      await other.waitForSelector("text=Beheerwachtwoord");
+      need(!/@example\.com/.test(await other.textContent("body")), "gegevens blijven staan in het andere tabblad");
+      await other.close();
+      await a.unroute("**/api/admin/logout");
     });
     await t.check("B6", async () => {
       const sent = [];

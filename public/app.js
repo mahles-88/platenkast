@@ -1129,6 +1129,7 @@ let guard = () => {};
 function guardAdmin(main, until) {
   const check = async () => {
     if (!main.isConnected || document.hidden) return;
+    if (until && Date.now() >= until) return render();
     const { access } = await api("GET", "admin/session");
     if (!access && main.isConnected) render();
   };
@@ -1137,6 +1138,9 @@ function guardAdmin(main, until) {
 }
 document.addEventListener("visibilitychange", () => guard());
 window.addEventListener("focus", () => guard());
+// Uitloggen in het ene tabblad maakt de andere meteen leeg.
+const adminTabs = new BroadcastChannel("beheer");
+adminTabs.addEventListener("message", () => route()[0] === "beheer" && !document.querySelector(".gate") && render());
 
 function adminPage(sub) {
   const out = h("div", { class: "actions" });
@@ -1147,7 +1151,17 @@ function adminPage(sub) {
     if (!main.isConnected) return;
     if (!access) return main.replaceChildren(...adminDoor());
     guardAdmin(main, until);
-    out.append(btn("Uitloggen", act(async () => { await api("POST", "admin/logout"); history.replaceState(null, "", "#/beheer/inloggen"); render(); }), "quiet"));
+    out.append(btn("Uitloggen", act(async () => {
+      // Eerst leeg, dan pas wachten op de server: op een trage verbinding blijft er niets staan.
+      main.replaceChildren(h("p", { class: "lead", role: "status" }, "Uitloggen"));
+      try {
+        await api("POST", "admin/logout");
+        history.replaceState(null, "", "#/beheer/inloggen");
+        adminTabs.postMessage("uitgelogd");
+      } finally {
+        render();
+      }
+    }), "quiet"));
     main.replaceChildren(...adminScreen());
   };
   open().catch((e) => main.replaceChildren(h("p", { class: "lead", role: "alert" }, e.message), btn("Opnieuw proberen", render)));
