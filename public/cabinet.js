@@ -1,3 +1,6 @@
+import { makeDraggable } from "./drag.js";
+import { copyOf, GROUPS, NOWHERE } from "./sections.js";
+
 /**
  * Je eigen kast: een versimpeld 3D-model van het meubel thuis. De vorm komt van een foto
  * of van de knoppen; per vak zet één foto de platen erin.
@@ -42,6 +45,7 @@ export function drawCabinet({ rows, bays = [], chosen = -1, onPick }) {
       if (onPick) {
         const button = document.createElement("button");
         button.type = "button";
+        button.dataset.drop = bay.id;
         button.setAttribute("aria-label", `${bay.name}, ${items.length} ${items.length === 1 ? "plaat" : "platen"}`);
         button.setAttribute("aria-pressed", String(at === chosen));
         button.addEventListener("click", () => onPick(at));
@@ -64,6 +68,7 @@ export function drawCabinet({ rows, bays = [], chosen = -1, onPick }) {
   });
   const root = el("cabinet", body);
   root.style.setProperty("--cols", widest);
+  root.style.setProperty("--rows", rows.length);
   return { root, buttons, bayAt: (i) => root.querySelectorAll(".bay")[i] };
 }
 
@@ -99,6 +104,9 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
   let editing = null; // vorm die nog niet bewaard is
   let job = null; // laatste foto van een vak: { section, state, added, before, already, doubt, missing, made, pick }
   let host = null;
+  let by = "none"; // losse hoezen of stapels per genre, artiest, ...
+  const picked = new Set(); // aangetikte platen
+  let last = null; // laatste verplaatsing: { text, from: Map van plaat naar oud vak }
 
   const inSection = (id) => collection().filter((i) => i.section_id === id).sort((a, b) => a.artist.localeCompare(b.artist, "nl") || (a.year ?? 0) - (b.year ?? 0));
   const canShoot = () => Boolean(me().photo) && !demo();
@@ -194,6 +202,8 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
 
   async function shootSection(section, file) {
     if (job?.state === "reading") return toast("De vorige foto wordt nog gelezen");
+    last = null;
+    picked.clear();
     const mine = (job = { section, state: "reading", added: [], before: new Map(), already: 0, doubt: [], missing: [], made: [], pick: null });
     redraw();
     try {
@@ -273,31 +283,139 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
     return h("section", { class: "missing" }, h("h3", {}, "Nog niet in je collectie"), me().discogs && h("p", { class: "soft" }, "Toevoegen zet de plaat ook in je collectie op Discogs."), h("ul", {}, mine.missing.map(row)));
   }
 
-  function panel(section) {
-    const items = inSection(section.id);
-    const mine = job?.section === section.id ? job : null;
-    const head = h("div", { class: "bay-head" }, h("div", {}, h("h2", {}, section.name), h("p", { class: "soft" }, items.length ? count(items.length, "plaat", "platen") : "Nog leeg")),
-      h("button", { type: "button", class: "link", onclick: act(async () => {
-        const name = prompt("Hoe noem je dit vak?", section.name)?.trim();
-        if (!name || name === section.name) return;
-        await api("PUT", `sections/${section.id}`, { name });
-        await load();
-        draw();
-      }) }, "Naam geven"));
-    if (mine?.state === "reading") return h("div", { class: "bay-panel", role: "status" }, head, h("p", { class: "lead" }, "Claude leest je foto. Dat duurt even bij een vol vak."));
+  /* De bak: hoezen om naar een vak te slepen. */
+  function source() {
+    const hits = matches();
+    const section = sections().find((s) => s.id === chosen);
+    if (section) return { section, title: section.name, items: inSection(section.id), empty: "Nog leeg" };
+    if (hits) return { title: "Gevonden", items: collection().filter((i) => hits.has(i.id)), empty: "Geen platen gevonden" };
+    return { title: NOWHERE, items: inSection(null), empty: "Alles staat in je kast. Tik op een vak." };
+  }
+
+  async function moveTo(section, ids) {
+    const old = new Map([...placesOf(ids)].filter(([, from]) => from !== section));
+    picked.clear();
+    if (!old.size) return redraw();
+    try {
+      await api("PUT", "placements", { section, items: [...old.keys()] });
+      await load();
+      const name = sections().find((s) => s.id === section)?.name;
+      last = { text: `${count(old.size, "plaat", "platen")} ${name ? `in ${name}` : "uit het vak"}`, from: old };
+    } catch (e) {
+      toast(e.message);
+    }
+    redraw();
+  }
+  const undoMove = act(async () => {
+    const back = new Map();
+    for (const [id, from] of last.from) back.set(from, [...(back.get(from) ?? []), id]);
+    for (const [section, items] of back) await api("PUT", "placements", { section, items });
+    last = null;
+    await load();
+    redraw();
+  });
+
+  function stacks(items) {
+    if (by === "none") return items.map((i) => ({ name: i.title, sub: copyOf(i, collection()) || i.artist, items: [i] }));
+    const map = new Map();
+    for (const i of items) {
+      const key = GROUPS[by][1](i) || "Onbekend";
+      map.set(key, [...(map.get(key) ?? []), i]);
+    }
+    return [...map].map(([name, list]) => ({ name, sub: count(list.length, "plaat", "platen"), items: list })).sort((a, b) => a.name.replace(/^the /i, "").localeCompare(b.name.replace(/^the /i, ""), "nl"));
+  }
+
+  function tray() {
+    const { section, title, items, empty } = source();
+    for (const id of picked) if (!collection().some((i) => i.id === id)) picked.delete(id);
+    const cards = stacks(items);
+    const strip = h("ul", { class: "strip", "aria-label": `${title}, ${count(items.length, "plaat", "platen")}` });
+    const chosenIn = (c) => c.items.filter((i) => picked.has(i.id)).length;
+    const mark = () => {
+      for (const [k, li] of [...strip.children].entries()) li.firstChild.setAttribute("aria-pressed", String(chosenIn(cards[k]) === cards[k].items.length));
+      drawHead();
+      host.querySelector(".cabinet")?.classList.toggle("ready", picked.size > 0);
+    };
+    const card = (c, k) => h("li", {}, h("button", { type: "button", "data-card": k, "aria-pressed": String(chosenIn(c) === c.items.length), class: by === "none" ? "" : "pile", onclick: () => {
+      last = null;
+      const all = chosenIn(c) === c.items.length;
+      for (const i of c.items) all ? picked.delete(i.id) : picked.add(i.id);
+      mark();
+    } }, cover(c.items[0]), h("strong", {}, c.name), h("span", { class: "soft" }, c.sub)));
+    // Grote collecties: steeds een stuk bijtekenen tijdens het bladeren.
+    const more = () => { const n = strip.children.length; strip.append(...cards.slice(n, n + 80).map((c, k) => card(c, n + k))); };
+    more();
+    strip.addEventListener("scroll", () => { if (strip.children.length < cards.length && strip.scrollLeft + strip.clientWidth * 2 > strip.scrollWidth) more(); }, { passive: true });
+    makeDraggable(strip, {
+      calm: still.matches,
+      grab: (el) => {
+        const own = cards[el.dataset.card].items;
+        // Hoort de hoes bij de keuze, dan gaat de hele keuze mee.
+        const ids = own.some((i) => picked.has(i.id)) ? new Set([...picked, ...own.map((i) => i.id)]) : new Set(own.map((i) => i.id));
+        strip.load = [...ids];
+        const list = [...own, ...collection().filter((i) => ids.has(i.id) && !own.includes(i))];
+        return { n: ids.size, covers: list.slice(0, 3).map((i) => i.thumb || i.cover) };
+      },
+      over: (id) => { for (const el of host.querySelectorAll("[data-drop]")) el.closest(".bay, .loose").classList.toggle("over", el.dataset.drop === id); },
+      drop: (id) => moveTo(id, strip.load),
+    });
+
+    const head = h("div", { class: "bay-head" });
+    const drawHead = () => head.replaceChildren(
+      h("div", {}, h("h2", {}, section || !items.length ? title : `${title} (${items.length})`), h("p", { class: "soft", role: "status" }, picked.size ? `${picked.size} gekozen, tik op een vak` : last ? last.text : items.length && !section ? "Sleep naar een vak" : items.length ? count(items.length, "plaat", "platen") : empty)),
+      ...(picked.size ? [h("button", { type: "button", class: "link", onclick: () => { picked.clear(); mark(); } }, "Wis keuze")]
+        : last ? [h("button", { type: "button", class: "link", onclick: undoMove }, "Ongedaan maken")]
+        : items.length ? [h("select", { "aria-label": "Stapels maken", onchange: (e) => { by = e.target.value; redraw(); host.querySelector(".tray select")?.focus(); } }, [["none", "Losse platen"], ...Object.entries(GROUPS).map(([key, [text]]) => [key, `Per ${text.toLowerCase()}`])].map(([value, text]) => h("option", { value, selected: value === by }, text)))] : []),
+    );
+    drawHead();
+    const fixed = section?.fixed;
+    return h("div", { class: "bay-panel tray" }, head, items.length > 0 && strip,
+      section && h("div", { class: "tray-foot" },
+        canShoot() && shootButton(items.length ? "Foto" : "Maak een foto", (file) => shootSection(section.id, file), "pink"),
+        items.length > 0 && h("button", { type: "button", class: "link", onclick: () => goTo(section.id) }, "Bekijk in schap"),
+        items.length > 0 && h("button", { type: "button", class: "link", onclick: act(() => moveTo(null, picked.size ? [...picked] : items.map((i) => i.id))) }, "Uit het vak"),
+        h("button", { type: "button", class: "link", onclick: act(async () => {
+          const name = prompt("Hoe noem je dit vak?", section.name)?.trim();
+          if (!name || name === section.name) return;
+          await api("PUT", `sections/${section.id}`, { name });
+          await load();
+          draw();
+        }) }, "Naam geven"),
+        !fixed && h("button", { type: "button", class: "link", onclick: act(async () => {
+          if (!confirm(`‘${section.name}’ verwijderen? Je platen blijven in je collectie.`)) return;
+          await api("DELETE", `sections/${section.id}`);
+          chosen = null;
+          await load();
+          draw();
+        }) }, "Vak verwijderen")),
+      section && !items.length && canShoot() && quota());
+  }
+
+  /* Na een foto staat in de bak wat ermee gebeurde, tot je op Klaar tikt. */
+  function result(mine, section) {
+    const head = h("div", { class: "bay-head" }, h("h2", {}, section.name), mine.state === "done" && h("button", { type: "button", class: "link", onclick: () => { job = null; draw(); } }, "Klaar"));
+    if (mine.state === "reading") return h("div", { class: "bay-panel", role: "status" }, head, h("p", { class: "lead" }, "Claude leest je foto. Dat duurt even bij een vol vak."));
     // Vragen die intussen beantwoord zijn door een andere keuze, vallen weg.
-    if (mine) mine.doubt = mine.doubt.filter((d) => d.options.some((id) => !mine.added.includes(id)));
-    const result = mine && [
+    mine.doubt = mine.doubt.filter((d) => d.options.some((id) => !mine.added.includes(id)));
+    return h("div", { class: "bay-panel" }, head,
       h("p", { class: "lead", role: "status" }, mine.added.length ? `${count(mine.added.length, "plaat", "platen")} erin gezet.` : mine.already ? "Geen nieuwe platen." : mine.doubt.length ? "Kijk even mee." : "Geen platen herkend. Kom dichterbij en zorg voor goed licht.", mine.already > 0 && ` ${count(mine.already, "stond", "stonden")} er al.`),
       mine.doubt.length > 0 && question(mine.doubt[0]),
       mine.missing.length > 0 && missingList(mine),
-    ];
-    return h("div", { class: "bay-panel" }, head, result,
-      h("div", { class: "actions" },
-        canShoot() && shootButton(mine ? "Nog een foto" : items.length ? "Platen toevoegen met een foto" : "Maak een foto", (file) => shootSection(section.id, file), "pink"),
-        mine?.added.length > 0 && btn("Ongedaan maken", undo, "quiet"),
-        items.length > 0 && !mine && btn("Bekijk platen", () => goTo(section.id), "quiet")),
-      !mine && (canShoot() ? [h("p", {}, "Fotografeer de ruggen van dichtbij, of leg zo'n tien hoezen naast elkaar. Alleen platen uit je collectie gaan erin."), quota()] : h("p", { class: "soft" }, demo() ? "Met een eigen account vul je een vak met één foto." : "Platen erin zetten doe je bij Platen indelen.")));
+      h("div", { class: "actions" }, shootButton("Nog een foto", (file) => shootSection(section.id, file), "pink"), mine.added.length > 0 && btn("Ongedaan maken", undo, "quiet")));
+  }
+
+  function pick(id, again) {
+    if (picked.size) {
+      const ids = [...picked];
+      const from = host.querySelector(".strip")?.getBoundingClientRect();
+      const bay = host.querySelector(`[data-drop="${CSS.escape(id)}"]`);
+      const flying = !still.matches && from ? flyInto(bay, collection().filter((i) => picked.has(i.id)), from) : null;
+      return Promise.resolve(flying).then(() => moveTo(id, ids));
+    }
+    chosen = chosen === id ? null : id;
+    last = null;
+    draw();
+    again()?.focus({ preventScroll: true });
   }
 
   function draw() {
@@ -308,18 +426,22 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
     const all = sections();
     const bays = all.slice(0, total(rows)).map((s) => { const items = inSection(s.id); return { ...s, items, dim: hits && !items.some((i) => hits.has(i.id)) }; });
     const at = bays.findIndex((b) => b.id === chosen);
-    const pick = (n) => { chosen = bays[n].id === chosen ? null : bays[n].id; draw(); host.querySelectorAll(".bay button")[n]?.focus({ preventScroll: true }); };
     const turn = host.querySelector(".cabinet-body")?.style.getPropertyValue("--turn");
-    const drawing = drawCabinet({ rows, bays, chosen: at, onPick: pick });
+    const scrolled = host.querySelector(".strip")?.scrollLeft ?? 0;
+    const was = host.querySelector(".strip")?.getAttribute("aria-label")?.split(",")[0];
+    const drawing = drawCabinet({ rows, bays, chosen: at, onPick: (n) => pick(bays[n].id, () => host.querySelectorAll(".bay button")[n]) });
     if (job?.state === "reading") drawing.bayAt(bays.findIndex((b) => b.id === job.section))?.classList.add("reading");
-    const rest = [...all.slice(total(rows)).map((s) => [s.id, s.name, inSection(s.id).length]), [null, "Nog geen vak", inSection(null).length]].filter(([, , n]) => n);
+    const loose = all.slice(total(rows));
+    const mine = job && job.section === chosen ? job : null;
     host.replaceChildren(...[
-      hits && h("p", { class: "found", role: "status" }, hits.size ? h("span", {}, `${count(hits.size, "plaat", "platen")} gevonden in `, h("strong", {}, [...new Set(collection().filter((i) => hits.has(i.id)).map((i) => all.find((s) => s.id === i.section_id)?.name ?? "nog geen vak"))].slice(0, 3).join("; "))) : "Niet gevonden. Pas je zoekopdracht of filters aan."),
       drawing.root,
-      at >= 0 ? panel(all[at]) : h("p", { class: "soft bay-hint" }, "Tik op een vak om het te vullen of te bekijken."),
-      rest.length > 0 && h("p", { class: "soft bay-hint" }, rest.map(([, name, n]) => `${name}: ${count(n, "plaat", "platen")}`).join(" · ")),
-      h("div", { class: "cabinet-links" }, h("button", { type: "button", class: "link", onclick: () => { editing = { rows: [...rows] }; draw(); } }, "Kast aanpassen"), h("a", { href: "#/indelen" }, "Platen indelen")),
+      loose.length > 0 && h("div", { class: "loose-row" }, loose.map((s) => h("div", { class: "loose" }, h("button", { type: "button", "data-drop": s.id, "aria-pressed": String(s.id === chosen), onclick: () => pick(s.id, () => host.querySelector(`[data-drop="${CSS.escape(s.id)}"]`)) }, `${s.name} (${inSection(s.id).length})`)))),
+      h("div", { class: "cabinet-links" }, h("button", { type: "button", class: "link", onclick: () => { editing = { rows: [...rows] }; draw(); } }, "Kast aanpassen")),
+      mine ? result(mine, all.find((s) => s.id === chosen)) : tray(),
     ].filter(Boolean));
+    drawing.root.classList.toggle("ready", picked.size > 0);
+    const strip = host.querySelector(".strip");
+    if (strip && was === strip.getAttribute("aria-label").split(",")[0]) strip.scrollLeft = scrolled;
     // Begin in de oude stand, zodat de kast zichtbaar meedraait.
     const body = drawing.root.firstChild;
     const now = body.style.getPropertyValue("--turn");

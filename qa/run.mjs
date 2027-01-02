@@ -266,15 +266,53 @@ const groups = {
       await p.waitForSelector(".caption:has-text('Nachtploeg')");
       need(/Elektronisch/.test(await p.innerText("#found")), "vak van de gevonden plaat ontbreekt");
     });
+    const bay = (p, name) => p.locator(`.bay button[aria-label^="${name}"]`);
+    const inBay = async (p, name) => Number((await bay(p, name).getAttribute("aria-label")).match(/(\d+) pla/)[1]);
+    const middle = async (at) => { const b = await at.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
     await t.check("E3", async () => {
+      await p.fill("[type=search]", "");
       await p.goto(`${t.app.url}/#/indelen`);
-      await p.fill("[name=name]", "Zolder"); await p.tap("text=Vak maken");
-      await p.waitForSelector(".sections strong:has-text('Zolder')");
-      await p.selectOption("[aria-label='Welke platen']", "all");
-      await p.locator(".group input").first().check();
-      await p.selectOption("[aria-label='Zet in vak']", { label: "Zolder" });
-      await p.tap(".placebar >> text=Zet in vak");
-      await p.waitForSelector("#toast:has-text('nu in Zolder')");
+      await p.waitForSelector(".tray h2:has-text('Nog geen vak (3)')");
+      const cdp = await p.context().newCDPSession(p);
+      const touch = (type, at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
+      const swipe = async (from, to) => {
+        await touch("touchStart", from);
+        for (let i = 1; i <= 14; i++) { await touch("touchMove", { x: from.x + ((to.x - from.x) * i) / 14, y: from.y + ((to.y - from.y) * i) / 14 }); await p.waitForTimeout(16); }
+      };
+      const loose = await p.locator(".strip li").count();
+      const from = await middle(p.locator(".strip button").first()), to = await middle(bay(p, "Rij 2, vak 2"));
+      await swipe(from, { x: to.x, y: to.y + 46 });
+      await p.waitForTimeout(80);
+      need((await p.locator(".ghost").count()) === 1 && (await p.locator(".bay.over").count()) === 1, "hoes hangt niet boven het vak");
+      await touch("touchEnd");
+      await p.waitForFunction((n) => document.querySelectorAll(".strip li").length === n, loose - 1);
+      need((await inBay(p, "Rij 2, vak 2")) === 1, "plaat ligt niet in het vak");
+      // Zijwaarts vegen bladert alleen.
+      const b = await middle(p.locator(".strip button").first());
+      await swipe({ x: 300, y: b.y }, { x: 120, y: b.y + 8 });
+      need((await p.locator(".ghost").count()) === 0, "bladeren pakt een hoes op");
+      await touch("touchEnd");
+      await p.tap(".tray >> text=Ongedaan maken");
+      await p.waitForFunction((n) => document.querySelectorAll(".strip li").length === n, loose);
+    });
+    await t.check("E8", async () => {
+      const d = await t.open(DESK, "/#/voorbeeld");
+      await d.click(".switch >> text=Kast");
+      await bay(d, "Elektronisch").click();
+      await d.selectOption(".tray select", "genre");
+      const n = Number((await d.innerText(".strip li:first-child .soft")).match(/\d+/)[0]), before = await inBay(d, "Jazz");
+      need(n > 1, "stapel heeft maar één plaat");
+      const from = await middle(d.locator(".strip button").first()), to = await middle(bay(d, "Jazz"));
+      await d.mouse.move(from.x, from.y); await d.mouse.down(); await d.mouse.move(to.x, to.y, { steps: 12 }); await d.waitForTimeout(60); await d.mouse.up();
+      await d.waitForFunction((x) => document.querySelector(".bay button[aria-label^='Jazz']").getAttribute("aria-label").includes(`, ${x} platen`), before + n);
+      // Loslaten buiten een vak verandert niets.
+      const rest = await d.locator(".strip li").count(), f = await middle(d.locator(".strip button").first());
+      await d.mouse.move(f.x, f.y); await d.mouse.down(); await d.mouse.move(20, 400, { steps: 8 }); await d.mouse.up(); await d.waitForTimeout(450);
+      need((await d.locator(".strip li").count()) === rest && (await d.locator(".ghost").count()) === 0, "loslaten buiten de kast gaat mis");
+      // Zonder slepen: aantikken en dan een vak, ook met het toetsenbord.
+      await d.locator(".strip button").first().press("Space");
+      await bay(d, "Rij 2, vak 2").press("Enter");
+      await d.waitForSelector(".bay button[aria-label^='Rij 2, vak 2']:not([aria-label$=' 0 platen'])");
     });
   },
 

@@ -7,7 +7,7 @@ Je platencollectie in de browser. Maak een account met e-mail of log in met Disc
 - Collectie, ratings en wantlist lopen gelijk met Discogs zodra je koppelt. Notities en draaibeurten staan alleen hier.
 - Zonder koppeling werkt alles lokaal; later kun je die platen alsnog op Discogs zetten.
 - Bouw je eigen kast na met één foto en zet per vak de platen erin met nog een foto. Claude leest de foto's; ze worden niet bewaard. Herkende platen worden alleen vergeleken met je eigen collectie.
-- Deel je kast in zoals thuis: maak vakken, zet er platen in en laat de kast naar een vak of plaat bewegen. De indeling staat alleen in Platenkast, niet in de mappen van Discogs.
+- Deel je kast in zoals thuis: sleep hoezen of hele stapels (per genre, artiest, label) naar een vak en laat de kast naar een vak of plaat bewegen. De indeling staat alleen in Platenkast, niet in de mappen van Discogs.
 
 - Open een plaat om fragmenten van Apple Music of video's van YouTube te beluisteren. De browser zoekt daarvoor artiest en titel op bij Apple; YouTube laadt pas als je op een video klikt.
 
@@ -41,6 +41,7 @@ De vaste controles staan in `qa/QA.md` (functies) en `qa/SAFETY.md` (veiligheid 
 - `public/`: de interface, zonder framework of buildstap
 - `public/previews.js`: zoekt fragmenten bij Apple, vanuit de browser van de bezoeker
 - `public/shelf.js`: het 3D-schap, met CSS-transforms op gewoon horizontaal scrollen
+- `public/drag.js`: hoezen oppakken en neerleggen met vinger of muis
 - `public/cabinet.js` en `src/recognize.js`: de eigen kast in 3D, en het lezen en vergelijken van foto's daarvoor (40 per gebruiker per maand)
 - `public/sections.js` en `src/sections.js`: de vakken van de kast. Een plek hoort bij één exemplaar en blijft bewaard als dat bij een synchronisatie verdwijnt en later terugkomt
 - `src/admin.js`: beheerpagina en activiteiten (90 dagen bewaard)
