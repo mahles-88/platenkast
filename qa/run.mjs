@@ -403,6 +403,16 @@ const groups = {
       need((await t.call(a, "GET", "me")).user?.name === "Los", "uitloggen bij beheer logt ook de verzamelaar uit");
       need((await t.call(a, "GET", "admin/users")).status === 404, "beheer blijft open na uitloggen");
     });
+    await t.check("B7", async () => {
+      await enter("demo-beheerwachtwoord");
+      await a.waitForSelector("text=Vorige login bij beheer");
+      await a.tap(".logins summary");
+      need((await a.locator(".logins li").count()) === 2, "niet alle logins staan in de lijst");
+      const over = await a.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      need(over <= 0, `beheer is ${over}px te breed`);
+      await a.tap("button:has-text('Uitloggen')");
+      await a.waitForSelector("text=Beheerwachtwoord");
+    });
     await t.check("B6", async () => {
       const sent = [];
       a.on("request", (r) => sent.push(r.url() + (r.postData() ?? "")));

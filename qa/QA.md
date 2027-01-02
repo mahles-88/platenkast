@@ -58,6 +58,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | B4 | Beheer opent met het beheerwachtwoord, zonder account en zonder platenkast; een fout wachtwoord geeft een melding | Auto |
 | B5 | In- en uitloggen bij beheer en bij de platenkast staan los van elkaar | Auto |
 | B6 | De pagina voor een nieuw beheerwachtwoord maakt een goede waarde voor Vercel en verstuurt niets | Auto |
+| B7 | Beheer toont wanneer er eerder met het beheerwachtwoord is ingelogd | Auto |
 | E1 | In de kast naar een vak springen | Auto |
 | E2 | Zoeken beweegt de kast naar de plaat en noemt het vak | Auto |
 | E3 | Hoes met een vinger naar een vak slepen; zijwaarts vegen bladert alleen; ongedaan maken | Auto |
@@ -71,7 +72,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | S1 | Niets steekt buiten beeld op 320, 360, 390, 768 en 1280 pixels, ook het menu niet | Auto |
 | S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
 | S3 | Alles werkt met minder beweging ingeschakeld | Auto |
-| S4 | De uitleg op Toevoegen staat links onder de kop, die in de eigen kast gecentreerd | Auto |
+| S4 | De uitleg op Toevoegen staat links onder de kop | Auto |
 | X1 | Geen fouten in de pagina en niets geblokkeerd door het beveiligingsbeleid (verschijnt alleen als het misgaat) | Auto |
 | O1 | Echte site is bereikbaar, met de juiste beveiligingsregels | Auto live |
 | O2 | Zonder login geen gegevens | Auto live |
