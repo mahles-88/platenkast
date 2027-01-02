@@ -63,8 +63,8 @@ De vaste controles staan in `qa/QA.md` (functies) en `qa/SAFETY.md` (veiligheid 
 - `public/sections.js` en `src/sections.js`: de vakken van de kast. Een plek hoort bij één exemplaar en blijft bewaard als dat bij een synchronisatie verdwijnt en later terugkomt
 - `src/admin.js`: beheerpagina en activiteiten (90 dagen bewaard)
 - `src/admin-login.js`: de losse login voor beheer; `public/adminhash.js` maakt de hash in de browser
-- `src/prices.js`: meet dagelijks de laagste vraagprijs op Discogs voor platen op wantlists, voor het verloop over 30 dagen en een jaar
-- `src/alerts.js`: het prijsalarm. Een melding toont alleen een bedrag dat hooguit tien minuten eerder bij Discogs is opgehaald. Platen met een alarm gaan voor in de dagelijkse meting, met hooguit 40 van de 50 plekken
+- `src/prices.js`: meet dagelijks, in 8 rondes van 50 platen, de laagste vraagprijs op Discogs voor platen op wantlists, voor het verloop over 30 dagen en een jaar
+- `src/alerts.js`: het prijsalarm. Een melding toont alleen een bedrag dat hooguit tien minuten eerder bij Discogs is opgehaald. Platen met een alarm gaan voor in elke meetronde, met hooguit 40 van de 50 plekken
 - `scripts/hosting.mjs`: verzamelt verbruik, snelheid en kosten voor het hostingdashboard
 - `migrations/`: databaseschema
 - `scripts/mock-discogs.js`: de nagebootste Discogs voor demo en tests
