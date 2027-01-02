@@ -1,5 +1,6 @@
 import { HttpError, json } from "./http.js";
 import { client } from "./discogs.js";
+import { pruneAttempts } from "./auth.js";
 
 const DAY = 864e5;
 const KEEP = 430; // dagen: een jaar plus speling
@@ -56,6 +57,7 @@ export async function refreshPrices(env, user) {
 /** Dagelijkse ronde: wat het langst geleden is gemeten gaat voor, binnen de limiet van Discogs. */
 export async function dailyPrices(env, request) {
   if (!env.CRON_SECRET || request.headers.get("Authorization") !== `Bearer ${env.CRON_SECRET}`) throw new HttpError(404, "route", "Niet gevonden.");
+  await pruneAttempts(env).run();
   await env.DB.prepare("DELETE FROM prices WHERE day < ? OR NOT EXISTS (SELECT 1 FROM items i WHERE i.release_id = prices.release_id AND i.list = 'wants')").bind(ago(KEEP)).run();
   const { results } = await env.DB.prepare(
     `SELECT release_id FROM (SELECT DISTINCT release_id FROM items WHERE list = 'wants') w

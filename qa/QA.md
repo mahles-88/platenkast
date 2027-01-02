@@ -13,6 +13,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | A3 | Inloggen met Discogs haalt collectie en wantlist binnen | Auto |
 | A4 | CSV-download bevat alle platen | Auto |
 | A5 | Account verwijderen; daarna kun je niet meer inloggen | Auto |
+| A6 | Account vertelt dat IP-adressen kort worden bewaard en wat Apple te zien krijgt | Auto |
 | K1 | Vegen schuift door de kast en opent niets per ongeluk | Auto |
 | K2 | Eerste tik draait de plaat, tweede tik opent hem | Auto |
 | K3 | De hoes vliegt uit de kast en netjes terug | Auto |
