@@ -1138,7 +1138,7 @@ async function openRecord(item, source) {
       h("dl", { class: "facts" }, facts.map(([k, v]) => [h("dt", {}, k), h("dd", {}, String(v))])),
       tracks,
       listening,
-      r.url && h("p", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, "Bekijk op Discogs")),
+      r.url ? h("p", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, "Bekijk op Discogs")) : "",
     );
   } catch (e) {
     offer.textContent = "De prijs is nu niet op te halen.";
