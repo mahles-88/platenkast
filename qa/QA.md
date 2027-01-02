@@ -37,6 +37,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | W2 | Kopen-blok met winkels en prijsverloop over 30 dagen en een jaar | Auto |
 | W3 | Gekocht verhuist de plaat van wantlist naar collectie | Auto |
 | W4 | Dagelijkse prijsmeting werkt alleen met de sleutel | Auto |
+| W5 | De prijsmeting draait in rondes verspreid over de dag; een volgende ronde meet niets dubbel | Auto |
 | R1 | Prijsalarm instellen; een ongeldig bedrag geeft uitleg | Auto |
 | R2 | Melding bij openen en op de wantlist, met verse prijs en grens | Auto |
 | R3 | Na "Gezien" blijft de melding weg, ook na herladen | Auto |

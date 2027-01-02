@@ -4,7 +4,16 @@
   "outputDirectory": "public",
   "regions": ["fra1"],
   "functions": { "api/index.js": { "maxDuration": 60 } },
-  "crons": [{ "path": "/api/cron", "schedule": "17 4 * * *" }],
+  "crons": [
+    { "path": "/api/cron", "schedule": "17 1 * * *" },
+    { "path": "/api/cron", "schedule": "17 3 * * *" },
+    { "path": "/api/cron", "schedule": "17 5 * * *" },
+    { "path": "/api/cron", "schedule": "17 7 * * *" },
+    { "path": "/api/cron", "schedule": "17 9 * * *" },
+    { "path": "/api/cron", "schedule": "17 11 * * *" },
+    { "path": "/api/cron", "schedule": "17 13 * * *" },
+    { "path": "/api/cron", "schedule": "17 15 * * *" }
+  ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
     { "source": "/auth/(.*)", "destination": "/api" }

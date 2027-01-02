@@ -67,8 +67,9 @@ export async function refreshPrices(env, user) {
 }
 
 /**
- * Dagelijkse ronde, binnen de limiet van Discogs. Platen met een alarm gaan voor, maar nemen hooguit 40 van de
- * 50 plekken, zodat het prijsverloop van de rest doorloopt. Daarna gaat voor wat het langst geleden is gemeten.
+ * Eén ronde, binnen de limiet van Discogs; wat vandaag al is gemeten wordt overgeslagen. Draait meerdere keren per
+ * dag, de tijden staan in vercel.json. Platen met een alarm gaan voor, maar nemen hooguit 40 van de 50 plekken,
+ * zodat het prijsverloop van de rest doorloopt. Daarna gaat voor wat het langst geleden is gemeten.
  */
 export async function dailyPrices(env, request) {
   if (!env.CRON_SECRET || request.headers.get("Authorization") !== `Bearer ${env.CRON_SECRET}`) throw new HttpError(404, "route", "Niet gevonden.");
