@@ -31,6 +31,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | C2 | Een andere persing wordt als andere persing gemeld | Auto |
 | C3 | Plaat die je niet hebt: direct toevoegen | Auto |
 | C4 | Zonder cameratoestemming een duidelijke melding | Auto |
+| Z4 | Elke scan telt mee in het verbruik van Claude, ook een mislukte | `npm test` |
 | W1 | Kooplink naar de juiste persing, met prijs | Auto |
 | W2 | Kopen-blok met winkels en prijsverloop over 30 dagen en een jaar | Auto |
 | W3 | Gekocht verhuist de plaat van wantlist naar collectie | Auto |

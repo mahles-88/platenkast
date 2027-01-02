@@ -4,6 +4,7 @@ import { log } from "./admin.js";
 import { limit } from "./auth.js";
 import { client } from "./discogs.js";
 import { toResult } from "./library.js";
+import { countClaude } from "./usage.js";
 
 export const PER_MONTH = 10; // foto's per gebruiker per kalendermaand
 export const TOTAL = 400; // per dag voor alle accounts samen, als rem op de kosten
@@ -58,6 +59,7 @@ export async function readPhoto(env, image, prompt, format, { max_tokens = 4000,
     if (e instanceof Anthropic.RateLimitError) throw new HttpError(503, "busy", "De herkenning is druk. Probeer het over een minuut opnieuw.");
     throw new HttpError(502, "identify_down", "De herkenning werkt nu niet. Zoek op artiest of titel.");
   }
+  await countClaude(env, res); // ook een mislukte herkenning kost geld
   if (res.stop_reason !== "end_turn") {
     console.error("identify", res.stop_reason);
     throw new HttpError(502, "identify_failed", "De foto is niet herkend. Probeer het opnieuw of zoek op artiest of titel.");
