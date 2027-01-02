@@ -53,7 +53,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | L3 | Sluiten stopt al het geluid | Auto |
 | B1 | Beheer toont gebruikers en activiteit | Auto |
 | B2 | Beheer toont de waarde van collecties | Auto |
-| B3 | Gewone gebruikers komen niet in beheer; ze zien alleen het inlogscherm ervan | Auto |
+| B3 | Gewone gebruikers komen niet in beheer; ze zien alleen het inlogscherm ervan, ook met een oude link met code | Auto |
 | B4 | Beheer opent met het beheerwachtwoord, zonder account en zonder platenkast; een fout wachtwoord geeft een melding | Auto |
 | B5 | In- en uitloggen bij beheer en bij de platenkast staan los van elkaar | Auto |
 | B6 | De pagina voor een nieuw beheerwachtwoord maakt een goede waarde voor Vercel en verstuurt niets | Auto |

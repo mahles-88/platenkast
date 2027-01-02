@@ -354,8 +354,8 @@ const groups = {
   },
 
   async beheer(t) {
-    const p = await t.open(DESK, "/#/beheer/demo-code");
-    await t.check("B1", async () => { await p.click("text=Inloggen met Discogs"); await p.click("text=Toestaan"); await p.waitForSelector(".people button"); await p.waitForSelector(".feed li"); });
+    const p = await t.discogs(DESK);
+    await t.check("B1", async () => { await p.goto(`${t.app.url}/#/beheer`); await p.fill("[name=password]", "demo-beheerwachtwoord"); await p.click("button:has-text('Inloggen')"); await p.waitForSelector(".people button"); await p.waitForSelector(".feed li"); });
     await t.check("B2", async () => {
       // De waarde komt pas binnen als het bijwerken met Discogs klaar is.
       await p.waitForFunction(() => /waard/.test(document.querySelector(".people")?.innerText)).catch(() => { throw new Error("collectiewaarde ontbreekt"); });
@@ -365,6 +365,10 @@ const groups = {
       // Ook wie als verzamelaar is ingelogd, krijgt alleen het inlogscherm van beheer te zien.
       await g.waitForSelector("text=Beheerwachtwoord");
       need((await g.locator(".people").count()) === 0, "gewone gebruiker ziet beheer");
+      // Een oude link met een code opent niets, en de code verdwijnt uit de adresbalk.
+      await g.goto(`${t.app.url}/#/beheer/oude-code`);
+      await g.waitForFunction(() => location.hash === "#/beheer");
+      await g.waitForSelector("text=Beheerwachtwoord");
       await g.goto(`${t.app.url}/#/account`);
       await g.waitForSelector("text=Je gegevens");
       need((await g.locator("text=Beheer openen").count()) === 0, "gewone gebruiker ziet de knop naar beheer");
@@ -393,13 +397,14 @@ const groups = {
       await a.tap("button:has-text('Uitloggen')");
       await a.waitForSelector("text=Beheerwachtwoord");
       need((await t.call(a, "GET", "me")).user?.name === "Los", "uitloggen bij beheer logt ook de verzamelaar uit");
-      need((await t.call(a, "GET", "admin/users")).status === 404, "beheer blijft open na uitloggen");
+      need((await t.call(a, "GET", "admin/users")).status === 401, "beheer blijft open na uitloggen");
     });
     await t.check("B7", async () => {
       await enter("demo-beheerwachtwoord");
       await a.waitForSelector("text=Vorige login bij beheer");
       await a.tap(".logins summary");
-      need((await a.locator(".logins li").count()) === 2, "niet alle logins staan in de lijst");
+      // Die van B1, B4 en nu.
+      need((await a.locator(".logins li").count()) === 3, "niet alle logins staan in de lijst");
       const over = await a.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       need(over <= 0, `beheer is ${over}px te breed`);
     });

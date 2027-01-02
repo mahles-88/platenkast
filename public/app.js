@@ -1094,7 +1094,6 @@ function account() {
           : [h("p", {}, "Koppel je Discogs-account om je collectie, ratings en wantlist hierheen te halen en gelijk te houden."), h("a", { class: "btn", href: "/auth/discogs" }, "Discogs koppelen")],
         me.discogs && local > 0 && h("div", { class: "notice" }, h("span", {}, `${count(local, "plaat staat", "platen staan")} alleen hier.`), btn("Ook op Discogs zetten", act(runPush))),
       ),
-      me.admin && h("section", {}, h("h2", {}, "Beheer"), h("p", {}, "Alle gebruikers en wat ze in de app doen."), h("a", { class: "btn", href: "#/beheer" }, "Beheer openen")),
       h("section", {}, h("h2", {}, "Je gegevens"), h("p", {}, me.email ? `Je logt in met ${me.email}.` : "Je logt in met Discogs.", " De beheerder van Platenkast kan je naam, e-mailadres, de waarde van je collectie volgens Discogs en je activiteit van de laatste 90 dagen zien, niet je notities of wachtwoord."), h("p", {}, "Bij inloggen, een account maken of koppelen bewaart Platenkast je IP-adres, en bij inloggen ook het ingevulde e-mailadres. Dat is tegen misbruik en wordt binnen twee dagen gewist."), h("p", {}, "Open je een plaat, dan zoekt je browser artiest en titel op bij Apple, voor de fragmenten. Apple ziet daarbij ook je IP-adres."), h("a", { class: "btn quiet", href: "/api/export" }, "Download als CSV")),
       h(
         "section",
@@ -1117,7 +1116,7 @@ async function adminApi(method, path) {
     return await api(method, `admin/${path}`);
   } catch (e) {
     // Verlopen of ingetrokken: terug naar het inlogscherm.
-    if (["admin_session", "route"].includes(e.code) && route()[0] === "beheer") {
+    if (e.code === "admin_session" && route()[0] === "beheer") {
       render();
       throw new Error("Je beheersessie is verlopen. Log opnieuw in.");
     }
@@ -1143,26 +1142,13 @@ function adminPage(sub) {
   const out = h("div", { class: "actions" });
   const main = h("main", {}, h("p", { class: "lead", role: "status" }, "Laden"));
   const open = async () => {
-    const code = me && !demo && sessionStorage.getItem("beheer");
-    if (code) {
-      sessionStorage.removeItem("beheer");
-      try {
-        await api("POST", "admin/claim", { code });
-        me = (await api("GET", "me")).user;
-        toast("Je bent nu beheerder");
-      } catch (e) {
-        toast(e.message);
-      }
-    }
     if (sub === "wachtwoord") return main.replaceChildren(...adminPassword());
     const { access, until } = await api("GET", "admin/session");
     if (!main.isConnected) return;
-    if (!access || (sub === "inloggen" && access !== "password")) return main.replaceChildren(...adminDoor());
+    if (!access) return main.replaceChildren(...adminDoor());
     guardAdmin(main, until);
-    if (access === "password") out.append(btn("Uitloggen", act(async () => { await api("POST", "admin/logout"); history.replaceState(null, "", "#/beheer/inloggen"); render(); }), "quiet"));
-    else out.append(h("a", { class: "btn quiet", href: "#/account" }, "Mijn account"));
-    const notice = access === "account" && h("div", { class: "notice" }, h("span", {}, "Je bent hier via je eigen account. Beheer heeft nu ook een eigen login."), h("a", { class: "btn", href: "#/beheer/inloggen" }, "Probeer de nieuwe login"));
-    main.replaceChildren(...[notice, ...adminScreen(access)].filter(Boolean));
+    out.append(btn("Uitloggen", act(async () => { await api("POST", "admin/logout"); history.replaceState(null, "", "#/beheer/inloggen"); render(); }), "quiet"));
+    main.replaceChildren(...adminScreen());
   };
   open().catch((e) => main.replaceChildren(h("p", { class: "lead", role: "alert" }, e.message), btn("Opnieuw proberen", render)));
   return [
@@ -1244,13 +1230,13 @@ const didWhat = (type) => DID[type] ?? (type.startsWith("rate") ? `gaf ${count(N
 const clock = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit" });
 const moment = (t) => `${day.format(t)} om ${clock.format(t)}`;
 
-function adminScreen(access) {
+function adminScreen() {
   const logins = h("details", { class: "logins", hidden: true });
   const loadLogins = async () => {
     const list = (await adminApi("GET", "logins")).logins;
     if (!list.length) return;
-    // Wie met het wachtwoord binnen is, ziet bovenaan de login van daarvoor; de nieuwste is die van jezelf.
-    const last = list[access === "password" ? 1 : 0];
+    // De nieuwste is die van jezelf; laat de login van daarvoor zien.
+    const last = list[1];
     logins.append(
       h("summary", {}, last ? `Vorige login bij beheer: ${moment(last)}` : "Dit is de eerste login bij beheer"),
       h("ol", {}, list.map((t) => h("li", {}, moment(t)))),
@@ -1275,7 +1261,7 @@ function adminScreen(access) {
     const q = search.value.trim().toLowerCase();
     const hits = users.filter((u) => `${u.name} ${u.email ?? ""} ${u.discogs ?? ""}`.toLowerCase().includes(q));
     people.replaceChildren(...hits.map((u) => h("li", {}, h("button", { type: "button", "aria-pressed": String(u.id === chosen?.id), onclick: () => show(u.id === chosen?.id ? null : u) },
-      h("strong", {}, u.name, u.is_admin ? " (beheerder)" : ""),
+      h("strong", {}, u.name),
       h("span", {}, [u.email, u.discogs && `Discogs: ${u.discogs}`].filter(Boolean).join(", ")),
       h("span", {}, [count(u.collection, "plaat", "platen"), `${u.wants} op wantlist`, `${u.plays} keer gedraaid`, u.photos > 0 && count(u.photos, "foto", "foto's")].filter(Boolean).join(", ")),
       h("span", {}, u.value_median ? [h("b", {}, `Ongeveer ${money(u.value_median)} waard`), `, tussen ${money(u.value_min)} en ${money(u.value_max)} (${day.format(u.value_at)})`] : u.discogs ? "Waarde volgt na de volgende keer bijwerken met Discogs" : "Waarde onbekend, geen Discogs gekoppeld"),
@@ -1687,10 +1673,8 @@ function render() {
     history.replaceState(null, "", me ? "#/account" : "#/");
     return render();
   }
-  // De code blijft bewaard tijdens het inloggen, ook via Discogs, en verdwijnt uit de adresbalk.
-  const claiming = name === "beheer" && code && !["inloggen", "wachtwoord"].includes(code);
-  if (claiming) sessionStorage.setItem("beheer", code);
-  if (claiming || (me && !demo && name !== "beheer" && sessionStorage.getItem("beheer"))) {
+  // Een oude beheerlink met een code erin doet niets meer; de code verdwijnt uit de adresbalk.
+  if (name === "beheer" && code && !["inloggen", "wachtwoord"].includes(code)) {
     history.replaceState(null, "", "#/beheer");
     return render();
   }
@@ -1711,7 +1695,7 @@ function render() {
     if (demo) return;
     return render();
   }
-  if (name === "beheer" && (me || code || !sessionStorage.getItem("beheer"))) {
+  if (name === "beheer") {
     document.title = "Beheer | Platenkast";
     return $app.replaceChildren(...adminPage(code));
   }

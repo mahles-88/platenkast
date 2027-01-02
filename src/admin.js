@@ -1,6 +1,4 @@
 import { HttpError, json } from "./http.js";
-import { sha256 } from "./security.js";
-import { limit } from "./auth.js";
 import { adminLogin, adminLogins, adminLogout, adminSession } from "./admin-login.js";
 
 const KEEP = 90 * 864e5;
@@ -23,19 +21,9 @@ export async function seen(env, user) {
   if (now - (user.last_seen ?? 0) > 10 * 60_000) await env.DB.prepare("UPDATE users SET last_seen = ? WHERE id = ?").bind(now, user.id).run();
 }
 
-/** De eerste die de code uit ADMIN_CODE_HASH invult wordt beheerder; daarna werkt de code niet meer. */
-async function claim(env, user, body) {
-  if (user.is_admin) return json({ ok: true });
-  await limit(env, `admin:${user.id}`, 5, 60);
-  const right = env.ADMIN_CODE_HASH && (await sha256(String(body.code ?? ""))) === env.ADMIN_CODE_HASH;
-  const res = right && (await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE is_admin = 1)").bind(user.id).run());
-  if (!res?.changes) throw new HttpError(403, "admin_code", "Deze beheerlink werkt niet (meer).");
-  return json({ ok: true });
-}
-
 async function users(env) {
   const { results } = await env.DB.prepare(
-    `SELECT u.id, u.name, u.email, u.discogs_username AS discogs, u.created_at, u.last_seen, u.synced_at, u.is_admin, u.value_min, u.value_median, u.value_max, u.value_at,
+    `SELECT u.id, u.name, u.email, u.discogs_username AS discogs, u.created_at, u.last_seen, u.synced_at, u.value_min, u.value_median, u.value_max, u.value_at,
        (SELECT COUNT(*) FROM items i WHERE i.user_id = u.id AND i.list = 'collection') AS collection,
        (SELECT COUNT(*) FROM items i WHERE i.user_id = u.id AND i.list = 'wants') AS wants,
        (SELECT COUNT(*) FROM plays p WHERE p.user_id = u.id) AS plays,
@@ -61,17 +49,14 @@ async function events(env, params) {
   return json({ events: list, next: results.length > PAGE ? `${last.created_at}-${last.id}` : null });
 }
 
-/** Beheer gaat open met de beheerlogin, of (zolang die weg nog bestaat) met een account dat beheerder is. */
-export async function admin(env, request, user, area, params, body) {
+/** Beheer gaat alleen open met de beheerlogin. Welk account er verder is ingelogd, maakt niets uit. */
+export async function admin(env, request, area, params, body) {
   const at = `${request.method} ${area ?? ""}`;
   if (at === "POST login") return adminLogin(request, env, body);
   if (at === "POST logout") return adminLogout(request, env);
   const own = await adminSession(request, env);
-  if (at === "GET session") return json({ access: own ? "password" : user?.is_admin ? "account" : null, until: own?.expires_at ?? null });
-  if (!own && !user) throw new HttpError(401, "admin_session", "Log eerst in bij beheer.");
-  if (at === "POST claim" && user) return claim(env, user, body);
-  // Voor ieder ander bestaat de beheerpagina niet.
-  if (!own && !user.is_admin) throw new HttpError(404, "route", "Niet gevonden.");
+  if (at === "GET session") return json({ access: own ? "password" : null, until: own?.expires_at ?? null });
+  if (!own) throw new HttpError(401, "admin_session", "Log eerst in bij beheer.");
   if (at === "GET users") return users(env);
   if (at === "GET logins") return adminLogins(env);
   if (at === "GET events") return events(env, params);

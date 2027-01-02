@@ -43,8 +43,6 @@ Instellen of vergeten:
 
 Ontbreekt de hash of klopt hij niet, dan blijft beheer dicht; dat staat dan in het logboek van Vercel. Na te veel pogingen moet je een kwartier wachten. Een browser waarin je al eens hebt ingelogd heeft een eigen teller, dus pogingen van anderen houden je daar niet tegen.
 
-De oude weg werkt voorlopig ook nog: een account dat beheerder is, opent beheer via Account. Dat word je één keer, door ingelogd `/#/beheer/CODE` te openen; `ADMIN_CODE_HASH` is de SHA-256 van die code.
-
 ## Testen
 
 De werkwijze met branches en live zetten staat in `CLAUDE.md`. Nieuwe dingen gaan eerst naar de branch `testing`. Die staat op https://test.platenkast.mahles.nl, met een eigen database, dus accounts en platen staan los van de echte site. Koppelen met Discogs gaat daar wel naar je echte Discogs-account. Na akkoord gaat alleen die ene functie naar `main`. De dagelijkse prijsmeting draait alleen op de echte site; op de testsite wordt gemeten als je de wantlist opent. Een alarm meet ook zodra je het instelt: kies een bedrag boven de huidige prijs en de melding komt meteen.

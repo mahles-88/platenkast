@@ -129,10 +129,10 @@ test("alleen met Discogs: account ontstaat vanzelf", async () => {
   assert.equal((await b.api("GET", "me")).user.discogs, "demo_digger");
   assert.equal((await b.api("DELETE", "discogs")).error, "only_login");
   await b.sync();
-  await b.api("POST", "admin/claim", { code: "demo-code" });
+  await b.api("POST", "admin/login", { password: "demo-beheerwachtwoord" });
   const [me] = (await b.api("GET", "admin/users")).users.filter((u) => u.discogs);
   assert.deepEqual([me.value_min, me.value_median, me.value_max], ["€181.40", "€312.75", "€540.00"]);
-  await b.api("DELETE", "account"); // de beheerlink is daarna weer vrij
+  await b.api("DELETE", "account");
 });
 
 test("inlogpogingen zijn begrensd", async () => {
@@ -180,13 +180,11 @@ test("beheer is alleen voor de beheerder", async () => {
   assert.equal((await guest.api("GET", "admin/users")).status, 401);
   await boss.signup("baas@b.nl");
   await guest.signup("gast@b.nl");
-  for (const b of [boss, guest]) for (const area of ["users", "events"]) assert.equal((await b.api("GET", `admin/${area}`)).status, 404);
-  assert.equal((await boss.api("POST", "admin/claim", { code: "fout" })).status, 403);
-  assert.equal((await boss.api("POST", "admin/claim", { code: "demo-code" })).status, 200);
-  assert.equal((await guest.api("POST", "admin/claim", { code: "demo-code" })).status, 403);
-  assert.equal((await boss.api("GET", "me")).user.admin, true);
-  assert.equal((await guest.api("GET", "me")).user.admin, false);
-  assert.equal((await guest.api("GET", "admin/users")).status, 404);
+  for (const b of [boss, guest]) for (const area of ["users", "events"]) assert.equal((await b.api("GET", `admin/${area}`)).status, 401);
+  assert.equal((await boss.api("POST", "admin/login", { password: "fout" })).status, 401);
+  assert.equal((await boss.api("POST", "admin/login", { password: "demo-beheerwachtwoord" })).status, 200);
+  for (const b of [boss, guest]) assert.ok(!("admin" in (await b.api("GET", "me")).user));
+  assert.equal((await guest.api("GET", "admin/users")).status, 401);
 
   const { id } = await guest.api("POST", "items", { release_id: 1020 });
   await guest.api("PUT", `items/${id}/rating`, { rating: 4 });

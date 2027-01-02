@@ -1,5 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -64,15 +65,30 @@ test("de beheersessie en de gewone sessie staan los van elkaar", async () => {
   assert.equal((await b.go("POST", "admin/claim", { code: "x" })).status, 404);
 
   await b.go("POST", "signup", { email: "a@b.nl", password: PASSWORD, name: "A" });
-  assert.equal((await b.go("GET", "me")).user.admin, false);
   await b.go("POST", "admin/logout");
   assert.equal((await b.go("GET", "me")).user.name, "A");
-  assert.equal((await b.go("GET", "admin/users")).status, 404);
+  assert.equal((await b.go("GET", "admin/users")).status, 401);
 
   await b.login();
   await b.go("POST", "logout");
   assert.equal((await b.go("GET", "me")).user, null);
   assert.equal((await b.go("GET", "admin/users")).status, 200);
+});
+
+test("de oude toegang is weg: een account met is_admin of de oude code opent niets", async () => {
+  const b = browser();
+  const use = { ...env, ADMIN_CODE_HASH: createHash("sha256").update("oude-code").digest("hex") };
+  await b.go("POST", "signup", { email: "oud@b.nl", password: PASSWORD, name: "Oud" });
+  assert.equal((await b.go("POST", "admin/claim", { code: "oude-code" }, { use })).status, 401);
+  assert.equal((await env.DB.prepare("SELECT is_admin FROM users WHERE email = 'oud@b.nl'").first()).is_admin, 0);
+  await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE email = 'oud@b.nl'").run();
+  for (const at of ["users", "events", "logins", ""]) assert.equal((await b.go("GET", `admin/${at}`, null, { use })).status, 401);
+  assert.deepEqual((({ access, until }) => ({ access, until }))(await b.go("GET", "admin/session", null, { use })), { access: null, until: null });
+  assert.ok(!("admin" in (await b.go("GET", "me")).user));
+  // Hetzelfde account komt er met het beheerwachtwoord wel in, ook daar doet de oude code niets.
+  await b.login();
+  assert.equal((await b.go("GET", "admin/users")).status, 200);
+  assert.equal((await b.go("POST", "admin/claim", { code: "oude-code" }, { use })).status, 404);
 });
 
 test("cookies van een ander soort openen beheer niet", async () => {
@@ -172,7 +188,7 @@ test("beheer toont wanneer er is ingelogd, zonder IP-adres en hooguit 90 dagen",
 
   await b.go("POST", "admin/logout");
   await b.go("POST", "signup", { email: "l@m.nl", password: PASSWORD, name: "L" });
-  assert.equal((await b.go("GET", "admin/logins")).status, 404);
+  assert.equal((await b.go("GET", "admin/logins")).status, 401);
 });
 
 test("de hash uit de browser past bij de controle op de server", async () => {
