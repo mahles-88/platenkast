@@ -4,6 +4,7 @@ import { decrypt } from "./security.js";
 import * as auth from "./auth.js";
 import * as lib from "./library.js";
 import * as sec from "./sections.js";
+import { photoCabinet, photoSection, shelfPhotosLeft } from "./recognize.js";
 import { admin, log, seen } from "./admin.js";
 import { identify, photosLeft, PER_MONTH } from "./identify.js";
 
@@ -34,7 +35,7 @@ async function route(request, env) {
   const user = await auth.currentUser(request, env);
   if (at === "GET me" && user) await seen(env, user);
   if (at === "GET me")
-    return json({ user: user && { name: user.name, email: user.email, discogs: user.discogs_username, synced_at: user.synced_at, photo: Boolean(env.ANTHROPIC_API_KEY), photos_left: await photosLeft(env, user), photos_max: PER_MONTH, admin: Boolean(user.is_admin) } });
+    return json({ user: user && { name: user.name, email: user.email, discogs: user.discogs_username, synced_at: user.synced_at, photo: Boolean(env.ANTHROPIC_API_KEY), photos_left: await photosLeft(env, user), photos_max: PER_MONTH, shelf_left: await shelfPhotosLeft(env, user), admin: Boolean(user.is_admin) } });
   if (!user) throw new HttpError(401, "session", "Log eerst in.");
   const linked = () => {
     if (!user.discogs_id) throw new HttpError(400, "not_linked", "Koppel eerst je Discogs-account.");
@@ -43,7 +44,7 @@ async function route(request, env) {
   if (name === "admin") return admin(env, user, request.method, id, url.searchParams, body);
 
   switch (at) {
-    case "GET items": return json({ items: await lib.listItems(env, user), sections: await sec.listSections(env, user) });
+    case "GET items": return json({ items: await lib.listItems(env, user), sections: await sec.listSections(env, user), cabinet: sec.cabinetOf(user) });
     case "POST items": return lib.addItem(env, user, body);
     case "DELETE items/:id": return lib.removeItem(env, user, id);
     case "PUT items/:id/rating": return lib.rateItem(env, user, id, body);
@@ -51,6 +52,9 @@ async function route(request, env) {
     case "PUT sections": return sec.orderSections(env, user, body);
     case "PUT sections/:id": return sec.renameSection(env, user, id, body);
     case "DELETE sections/:id": return sec.removeSection(env, user, id);
+    case "PUT cabinet": return sec.saveCabinet(env, user, body);
+    case "POST cabinet": return photoCabinet(env, user, body);
+    case "POST sections/:id/photo": return photoSection(env, user, id, body);
     case "PUT placements": return sec.placeItems(env, user, body);
     case "GET search": return lib.search(env, user, url.searchParams);
     case "POST identify": return identify(env, user, body);

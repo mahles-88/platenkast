@@ -82,16 +82,16 @@ export function arrangeScreen({ h, btn, act, toast, api, count, cover, load, sti
         toast(err.message);
       }
       save.disabled = false;
-    } }, field, h("div", { class: "actions" }, save, btn("Annuleren", stop, "quiet"), btn("Vak verwijderen", act(async () => {
+    } }, field, h("div", { class: "actions" }, save, btn("Annuleren", stop, "quiet"), btn(s.fixed ? "Vak leegmaken" : "Vak verwijderen", act(async () => {
       const n = inSection(s.id);
-      if (!confirm(`‘${s.name}’ verwijderen?${n ? ` Je platen blijven in je collectie; ${n === 1 ? "1 plaat staat" : `${n} platen staan`} daarna in geen vak.` : ""}`)) return;
+      if (!confirm(`‘${s.name}’ ${s.fixed ? "leegmaken? De plek in je kast blijft." : "verwijderen?"}${n ? ` Je platen blijven in je collectie; ${n === 1 ? "1 plaat staat" : `${n} platen staan`} daarna in geen vak.` : ""}`)) return;
       await api("DELETE", `sections/${s.id}`);
       editing = null;
       if (where === s.id) where = "none";
       await load();
       draw();
       input.focus({ preventScroll: true });
-      toast("Vak verwijderd");
+      toast(s.fixed ? "Vak is leeg" : "Vak verwijderd");
     }), "danger")));
     queueMicrotask(() => field.focus());
     return row;

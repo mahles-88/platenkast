@@ -250,11 +250,72 @@ const groups = {
     });
   },
 
+  async vakken(t) {
+    const p = await t.open(PHONE, "/#/voorbeeld");
+    await p.waitForSelector(".jump button");
+    await t.check("E1", async () => {
+      await p.tap(".jump button:has-text('Jazz')");
+      await p.waitForSelector(".jump [aria-current]:has-text('Jazz')");
+      await p.waitForSelector(".caption:has-text('Jazz ·')");
+    });
+    await t.check("E2", async () => {
+      await p.fill("[type=search]", "nachtploeg");
+      await p.waitForSelector(".caption:has-text('Nachtploeg')");
+      need(/Elektronisch/.test(await p.innerText("#found")), "vak van de gevonden plaat ontbreekt");
+    });
+    await t.check("E3", async () => {
+      await p.goto(`${t.app.url}/#/indelen`);
+      await p.fill("[name=name]", "Zolder"); await p.tap("text=Vak maken");
+      await p.waitForSelector(".sections strong:has-text('Zolder')");
+      await p.selectOption("[aria-label='Welke platen']", "all");
+      await p.locator(".group input").first().check();
+      await p.selectOption("[aria-label='Zet in vak']", { label: "Zolder" });
+      await p.tap(".placebar >> text=Zet in vak");
+      await p.waitForSelector("#toast:has-text('nu in Zolder')");
+    });
+  },
+
+  async eigenkast(t) {
+    const p = await t.user(PHONE, "/#/", [[1003], [1012], [1018], [1018]]);
+    const state = t.app.mock.state;
+    const choose = async (text) => { const [f] = await Promise.all([p.waitForEvent("filechooser"), p.tap(`button:has-text('${text}')`)]); await f.setFiles({ name: "kast.png", mimeType: "image/png", buffer: PIXEL }); };
+    const placed = async () => (await t.call(p, "GET", "items")).items.filter((i) => i.section_id).length;
+    const read = (artist, title, certain = true) => ({ artist, title, catno: "", certain });
+    await t.check("E4", async () => {
+      await p.tap(".switch >> text=Kast");
+      state.reply = { rows: [3, 3] };
+      await choose("Foto van je kast");
+      await p.waitForSelector("text=Klopt dit?");
+      await p.tap("[aria-label='Rijen: meer']");
+      await p.tap("text=Dit is mijn kast");
+      await p.waitForFunction(() => document.querySelectorAll(".bay button").length === 9);
+    });
+    await t.check("E5", async () => {
+      await p.locator(".bay button").nth(4).tap();
+      await p.waitForSelector(".bay-panel h2:has-text('Rij 2, vak 2')");
+      state.reply = { records: [read("Miles Davis", "Kind Of Blue"), read("Alice Coltrane", "Journey In Satchidananda"), read("Nina Simone", "Pastel Blues", false), read("Sun Ra", "Lanquidity")] };
+      await choose("Maak een foto");
+      await p.waitForSelector("text=2 platen erin gezet");
+      need((await p.locator(".hop").count()) === 0, "losse hoes blijft staan");
+      need((await p.locator(".bay").nth(4).locator(".bay-spine").count()) === 2, "platen staan niet in het vak");
+      await p.waitForSelector("text=1 plaat niet gevonden in je collectie");
+    });
+    await t.check("E6", async () => {
+      await p.tap(".question .crate button");
+      await p.waitForSelector("text=3 platen erin gezet");
+      need((await placed()) === 3, "gekozen plaat niet bewaard");
+      await p.tap("text=Ongedaan maken");
+      await p.waitForSelector(".bay-panel:has-text('Nog leeg')");
+      need((await placed()) === 0, "ongedaan maken laat platen staan");
+    });
+    delete state.reply;
+  },
+
   async scherm(t) {
     const bad = [], unnamed = [];
     await Promise.all([320, 390, 768, 1280].map(async (width) => {
       const p = await t.user({ viewport: { width, height: 800 } }, "/#/", [[1001], [1003, "wants"]]);
-      for (const at of ["", "toevoegen", "wantlist", "cijfers", "account"]) {
+      for (const at of ["", "toevoegen", "wantlist", "cijfers", "account", "indelen"]) {
         await p.goto(`${t.app.url}/#/${at}`);
         await p.waitForTimeout(350);
         const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);

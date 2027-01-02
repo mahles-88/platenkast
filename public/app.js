@@ -2,6 +2,7 @@ import { createShelf } from "./shelf.js";
 import { findPreviews } from "./previews.js";
 import { fly, frameOf } from "./flight.js";
 import { artwork, createDemo } from "./demo.js";
+import { createCabinetView } from "./cabinet.js";
 import { arrangeScreen, copyOf, NOWHERE } from "./sections.js";
 
 const $app = document.getElementById("app");
@@ -103,6 +104,8 @@ let me = null;
 let demo = null; // voorbeeldkast in de browser, zonder server
 let items = [];
 let sections = []; // vakken van de kast, op volgorde
+let cabinet = []; // vorm van de kast: vakken per rij
+let cabinetView = null;
 let syncing = null;
 const filters = { q: "", format: "", genre: "", label: "", decade: "", sort: "added" };
 let lastSearch = { q: "", page: 1, pages: 0, results: null };
@@ -116,7 +119,7 @@ const formatName = (i) => (i.format ?? "").split(",")[0];
 
 async function load() {
   const had = sections.length;
-  ({ items, sections = [] } = await api("GET", "items"));
+  ({ items, sections = [], cabinet = [] } = await api("GET", "items"));
   // Wie zijn kast heeft ingedeeld, ziet hem ook zo.
   if (!had && sections.length) filters.sort = "home";
   if (!sections.length && filters.sort === "home") filters.sort = "added";
@@ -427,8 +430,9 @@ function picker(key, label, options) {
   );
 }
 
-let view = localStorage.getItem("view") === "grid" ? "grid" : "shelf";
+let view = ["grid", "cabinet"].includes(localStorage.getItem("view")) ? localStorage.getItem("view") : "shelf";
 let shelf = null;
+let cabinetHits = null; // gevonden platen zolang er gezocht of gefilterd wordt
 let shelfItem = null; // onthoudt waar je gebleven was
 
 function dropShelf() {
@@ -441,6 +445,17 @@ function drawCrate() {
   if (!crate) return;
   dropShelf();
   const list = filtered();
+  if (view === "cabinet") {
+    for (const id of ["nothing", "found"]) document.getElementById(id).hidden = true;
+    document.getElementById("sections").replaceChildren();
+    const narrowed = ["q", "format", "genre", "label", "decade"].some((key) => filters[key].trim());
+    cabinetView ??= createCabinetView({
+      h, btn, act, toast, api, count, cover, load, still, shrink, collection, goTo: goToSection,
+      me: () => me, demo: () => Boolean(demo), sections: () => sections, cabinet: () => cabinet, matches: () => cabinetHits,
+    });
+    cabinetHits = narrowed ? new Set(list.map((i) => i.id)) : null;
+    return cabinetView.show(crate);
+  }
   document.getElementById("nothing").hidden = list.length > 0;
   drawSections(list);
   if (!shelf) document.getElementById("found").hidden = true;
@@ -510,7 +525,7 @@ function library() {
       h(
         "div",
         { class: "actions" },
-        h("div", { class: "switch", role: "group", "aria-label": "Weergave" }, [["shelf", "Schap"], ["grid", "Raster"]].map(([key, text]) =>
+        h("div", { class: "switch", role: "group", "aria-label": "Weergave" }, [["cabinet", "Kast"], ["shelf", "Schap"], ["grid", "Raster"]].map(([key, text]) =>
           h("button", { type: "button", "aria-pressed": String(view === key), onclick: (e) => {
             view = key;
             localStorage.setItem("view", key);
@@ -603,15 +618,16 @@ function resultRow(r) {
   return li;
 }
 
-/** Verkleint een foto tot JPEG van hooguit 1400 pixels, zodat hij snel verstuurd is. */
-async function shrink(file) {
+/** Verkleint een foto tot JPEG, zodat hij snel verstuurd is. */
+async function shrink(file, { edge = 1400, area = Infinity } = {}) {
   try {
     const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height), Math.sqrt(area / (bitmap.width * bitmap.height)));
     const canvas = h("canvas", { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
     canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close();
-    return canvas.toDataURL("image/jpeg", 0.85);
+    const jpeg = canvas.toDataURL("image/jpeg", 0.85);
+    return jpeg.length < 2_900_000 ? jpeg : canvas.toDataURL("image/jpeg", 0.6);
   } catch {
     throw new Error("Deze foto kan niet worden gelezen. Maak een nieuwe.");
   }
@@ -841,7 +857,7 @@ function account() {
 const DID = {
   signup: "maakte een account", login: "logde in", link: "koppelde Discogs", unlink: "ontkoppelde Discogs", sync: "werkte bij met Discogs",
   add: "voegde toe", want: "zette op de wantlist", remove: "verwijderde", unwant: "haalde van de wantlist", unrate: "wiste de rating van",
-  play: "draaide", unplay: "maakte een draaibeurt ongedaan van", photo: "zocht met een foto", export: "downloadde de collectie",
+  play: "draaide", unplay: "maakte een draaibeurt ongedaan van", photo: "zocht met een foto", shelf: "deelde de kast in met een foto", export: "downloadde de collectie",
 };
 const didWhat = (type) => DID[type] ?? (type.startsWith("rate") ? `gaf ${count(Number(type.slice(4)), "ster", "sterren")} aan` : type);
 const clock = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit" });
@@ -937,6 +953,8 @@ function reset() {
   demo = null;
   items = [];
   sections = [];
+  cabinet = [];
+  cabinetView = null;
   lastSearch = { q: "", page: 1, pages: 0, results: null };
   Object.assign(filters, { q: "", format: "", genre: "", label: "", decade: "", sort: "added" });
   location.hash = "#/";
@@ -1276,12 +1294,14 @@ const SCREENS = {
 const arrangement = () => arrangeScreen({
   h, btn, act, toast, api, count, cover, load, still, collection,
   sections: () => sections,
-  goTo: (id) => {
-    const first = collection().filter((i) => i.section_id === id).sort(SORTS.home[1])[0];
-    if (first) showAtHome(first.id);
-    else toast("Er staan nog geen platen in dit vak");
-  },
+  goTo: goToSection,
 });
+
+function goToSection(id) {
+  const first = collection().filter((i) => i.section_id === id).sort(SORTS.home[1])[0];
+  if (first) showAtHome(first.id);
+  else toast("Er staan nog geen platen in dit vak");
+}
 
 function render() {
   stopCamera();

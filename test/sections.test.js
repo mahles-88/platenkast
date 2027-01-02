@@ -2,6 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { startApp } from "../scripts/demo.js";
 import { createDemo } from "../public/demo.js";
+import { matchRecords } from "../src/recognize.js";
 
 let app;
 before(async () => { app = await startApp({ port: 8791, mockPort: 8792, pageSize: 5 }); });
@@ -153,4 +154,102 @@ test("de voorbeeldkast kent dezelfde vakken", async () => {
   now = await demo("GET", "items");
   assert.equal(now.items.length, before.items.length);
   assert.ok(now.items.every((i) => !i.section_id));
+});
+
+test("de vorm van de kast wijzigen laat elk vak op zijn plek", async () => {
+  const b = browser();
+  await b.signup("kast@b.nl");
+  const get = () => b.api("GET", "items");
+  const put = (rows) => b.api("PUT", "cabinet", { rows });
+  await b.api("POST", "sections", { name: "Jazz" });
+  for (const rows of [[0], [13], [1.5], "4", Array(13).fill(1), Array(12).fill(12)]) assert.equal((await put(rows)).status, 400);
+  await put([2, 2]);
+  let { sections, cabinet } = await get();
+  assert.deepEqual(cabinet, [2, 2]);
+  assert.deepEqual(sections.map((s) => s.name), ["Jazz", "Rij 1, vak 2", "Rij 2, vak 1", "Rij 2, vak 2"]);
+  const spot = sections[2].id;
+  const { id } = await b.api("POST", "items", { release_id: 1003 });
+  await b.api("PUT", "placements", { section: spot, items: [id] });
+
+  // Breder en hoger: het gevulde vak blijft links op de tweede rij.
+  await put([3, 3, 1]);
+  ({ sections } = await get());
+  assert.equal(sections[3].id, spot);
+  assert.deepEqual([sections[3].name, sections[6].name], ["Rij 2, vak 1", "Plank 3"]);
+  // Vervalt het, dan blijven naam en platen over als los vak; lege vakken zonder naam verdwijnen.
+  await put([2]);
+  let now = await get();
+  assert.deepEqual(now.sections.map((s) => [s.name, s.fixed]), [["Jazz", true], ["Rij 1, vak 2", true], ["Rij 2, vak 1", false]]);
+  assert.equal(now.items[0].section_id, spot);
+  // Een plek in de kast verwijderen maakt haar leeg; een los vak verdwijnt echt.
+  await b.api("DELETE", `sections/${now.sections[0].id}`);
+  await b.api("DELETE", `sections/${spot}`);
+  now = await get();
+  assert.deepEqual(now.sections.map((s) => s.name), ["Rij 1, vak 1", "Rij 1, vak 2"]);
+  assert.equal(now.items.length, 1);
+  await put([]);
+  now = await get();
+  assert.deepEqual([now.cabinet, now.sections], [[], []]);
+  await b.api("DELETE", "account");
+});
+
+test("foto's van de kast en van een vak", async () => {
+  const b = browser();
+  const { state } = app.mock;
+  const image = "/9j/" + "A".repeat(200);
+  await b.signup("kastfoto@b.nl");
+  assert.equal((await b.api("POST", "cabinet", { image: "x" })).status, 400);
+  state.reply = { rows: [4, 0, 4] };
+  const seen = await b.api("POST", "cabinet", { image });
+  assert.deepEqual([seen.rows, seen.left], [[4, 4], 39]);
+  assert.deepEqual((await b.api("GET", "items")).cabinet, []); // pas na goedkeuring
+  await b.api("PUT", "cabinet", { rows: seen.rows });
+  for (const id of [1003, 1003, 1012]) await b.api("POST", "items", { release_id: id });
+  const { sections, items } = await b.api("GET", "items");
+  const nina = items.find((i) => i.release_id === 1012).id;
+  await b.api("PUT", "placements", { section: sections[0].id, items: [nina] });
+  const read = (artist, title, certain = true) => ({ artist, title, catno: "", certain });
+  state.reply = { records: [read("Miles Davis", "Kind of Blue"), read("NINA SIMONE", "Pastel Blues"), read("Sun Ra", "Lanquidity")] };
+  const hit = await b.api("POST", `sections/${sections[0].id}/photo`, { image });
+  assert.equal(hit.sure.length, 1);
+  assert.deepEqual([hit.already, hit.doubt, hit.missing], [[nina], [], ["Sun Ra, Lanquidity"]]);
+
+  // Andermans vak bestaat niet, en een storing kost geen foto.
+  const other = browser();
+  await other.signup("kastfoto2@b.nl");
+  assert.equal((await other.api("POST", `sections/${sections[0].id}/photo`, { image })).status, 404);
+  state.stop = "max_tokens";
+  assert.equal((await b.api("POST", `sections/${sections[0].id}/photo`, { image })).status, 502);
+  delete state.stop;
+  const { user } = await b.api("GET", "me");
+  assert.deepEqual([user.shelf_left, user.photos_left], [38, 10]);
+  delete state.reply;
+  await b.api("DELETE", "account");
+  await other.api("DELETE", "account");
+});
+
+test("ruggen vergelijken met de eigen collectie", () => {
+  const plaat = (id, artist, title, catno = "", extra = {}) => ({ id, release_id: extra.release ?? id, artist, title, catno, section_id: null, ...extra });
+  const read = (artist, title, catno = "", certain = true) => ({ artist, title, catno, certain });
+  const kast = [
+    plaat("a", "The Beatles", "Abbey Road", "PCS 7088"), plaat("b", "The Beatles", "Abbey Road", "SO-383"),
+    plaat("c", "Björk", "Début"), plaat("d", "Sade", "Diamond Life"), plaat("e", "Miles Davis", "Kind Of Blue"),
+    plaat("f", "Boards Of Canada", "Music Has The Right To Children"), plaat("g1", "Air (4)", "Moon Safari", "", { release: "g", section_id: "x" }), plaat("g2", "Air (4)", "Moon Safari", "", { release: "g" }),
+  ];
+  const go = (...records) => matchRecords(records, kast, "s");
+  // Twee persingen: alleen het nummer op de rug beslist.
+  assert.deepEqual(go(read("Beatles", "Abbey Road")).doubt[0].options.sort(), ["a", "b"]);
+  assert.deepEqual(go(read("Beatles", "Abbey Road", "SO 383")).sure, ["b"]);
+  // Accenten, leesfouten en een vergeten artiest.
+  assert.deepEqual(go(read("BJORK", "DEBUT"), read("Boards of Canda", "Music Has the Right to Childen"), read("", "Diamond Life")).sure.sort(), ["c", "d", "f"]);
+  // Zelfde artiest, ander album: niet in de kast.
+  assert.deepEqual(go(read("Miles Davis", "Sketches Of Spain")).missing, ["Miles Davis, Sketches Of Spain"]);
+  // Geraden of alleen de artiest gelezen: vragen.
+  assert.deepEqual(go(read("Sade", "Diamond Life", "", false)).doubt[0].options, ["d"]);
+  assert.deepEqual(go(read("Miles Davis", "")).doubt[0].options, ["e"]);
+  // Exemplaren: eerst wat nog nergens staat, nooit meer dan je er hebt.
+  assert.deepEqual(go(read("Air", "Moon Safari")).sure, ["g2"]);
+  const three = go(read("Air", "Moon Safari"), read("Air", "Moon Safari"), read("Air", "Moon Safari"));
+  assert.deepEqual([three.sure, three.doubt, three.missing], [["g2", "g1"], [], []]);
+  assert.deepEqual(matchRecords([read("Air", "Moon Safari")], kast, "x").already, ["g1"]);
 });

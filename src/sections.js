@@ -1,9 +1,62 @@
 import { HttpError, json } from "./http.js";
 
 const MAX = 200;
+const SIDE = 12; // rijen, en vakken per rij
+const BAYS = 100;
 
+/* De kast is alleen een vorm: [4, 4, 2] zijn drie rijen. Het eerste vak op volgorde staat linksboven. */
+export const cabinetOf = (user) => (user.cabinet ? JSON.parse(user.cabinet) : []);
+const sizeOf = (rows) => rows.reduce((n, r) => n + r, 0);
+const spotName = (rows, n) => {
+  for (const [r, size] of rows.entries()) {
+    if (n < size) return size > 1 ? `Rij ${r + 1}, vak ${n + 1}` : `Plank ${r + 1}`;
+    n -= size;
+  }
+  return `Los vak ${n + 1}`;
+};
+
+const rawSections = async (env, user) => (await env.DB.prepare("SELECT id, name FROM sections WHERE user_id = ? ORDER BY position, id").bind(user.id).all()).results;
+
+/** `fixed`: dit vak is een plek in de kast en verdwijnt alleen als de kast van vorm verandert. */
 export async function listSections(env, user) {
-  return (await env.DB.prepare("SELECT id, name FROM sections WHERE user_id = ? ORDER BY position, id").bind(user.id).all()).results;
+  const rows = cabinetOf(user);
+  return (await rawSections(env, user)).map((s, n) => ({ id: s.id, name: s.name || spotName(rows, n), fixed: n < sizeOf(rows) }));
+}
+
+/** Nieuwe vorm voor de kast. Elk vak houdt zijn plek; platen in een vak dat vervalt, blijven bij elkaar in een los vak. */
+export async function saveCabinet(env, user, body) {
+  const { rows } = body;
+  const whole = (n) => Number.isInteger(n) && n >= 1 && n <= SIDE;
+  if (!Array.isArray(rows) || rows.length > SIDE || !rows.every(whole) || sizeOf(rows) > BAYS) throw new HttpError(400, "cabinet", `Een kast heeft hooguit ${SIDE} rijen en ${BAYS} vakken.`);
+  const old = cabinetOf(user);
+  const all = await rawSections(env, user);
+  const filled = new Set((await env.DB.prepare("SELECT DISTINCT section_id FROM placements WHERE user_id = ?").bind(user.id).all()).results.map((r) => r.section_id));
+  const loose = all.slice(sizeOf(old));
+  const spots = new Map();
+  let n = 0;
+  for (const [r, size] of old.entries()) for (let c = 0; c < size && n < all.length; c++) spots.set(`${r}-${c}`, { ...all[n], spot: spotName(old, n++) });
+  const fresh = [];
+  const next = rows.flatMap((size, r) => Array.from({ length: size }, (_, c) => {
+    const here = spots.get(`${r}-${c}`);
+    spots.delete(`${r}-${c}`);
+    if (here) return here;
+    // Een eerste kast neemt de vakken over die iemand al had gemaakt.
+    if (!old.length && loose.length) return loose.shift();
+    const made = { id: crypto.randomUUID(), name: "" };
+    fresh.push(made);
+    return made;
+  }));
+  const over = [...spots.values()].filter((s) => s.name || filled.has(s.id)).map((s) => ({ ...s, name: s.name || s.spot }));
+  const keep = [...next, ...over, ...loose].map(({ id, name }) => ({ id, name }));
+  const kept = new Set(keep.map((s) => s.id));
+  if (keep.length > MAX) throw new HttpError(400, "full", `Je kunt hooguit ${MAX} vakken maken.`);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM sections WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))").bind(user.id, JSON.stringify(all.filter((s) => !kept.has(s.id)).map((s) => s.id))),
+    env.DB.prepare("INSERT INTO sections (id, user_id, name, position) SELECT value ->> 'id', ?1, '', 0 FROM json_each(?2)").bind(user.id, JSON.stringify(fresh)),
+    env.DB.prepare("UPDATE sections SET position = o.key, name = o.value ->> 'name' FROM json_each(?2) o WHERE sections.id = o.value ->> 'id' AND sections.user_id = ?1").bind(user.id, JSON.stringify(keep)),
+    env.DB.prepare("UPDATE users SET cabinet = ? WHERE id = ?").bind(rows.length ? JSON.stringify(rows) : null, user.id),
+  ]);
+  return json({ rows });
 }
 
 async function checkName(env, user, value, self = null) {
@@ -15,7 +68,7 @@ async function checkName(env, user, value, self = null) {
   return name;
 }
 
-async function checkSection(env, user, id) {
+export async function checkSection(env, user, id) {
   const found = await env.DB.prepare("SELECT 1 FROM sections WHERE id = ? AND user_id = ?").bind(id, user.id).first();
   if (!found) throw new HttpError(404, "section", "Dit vak bestaat niet meer.");
 }
@@ -46,10 +99,14 @@ export async function orderSections(env, user, body) {
   return json({ ok: true });
 }
 
-/** Haalt alleen het vak weg; de platen blijven in de collectie. */
+/** Haalt alleen het vak weg; de platen blijven in de collectie. Een plek in de kast blijft staan, maar leeg en zonder naam. */
 export async function removeSection(env, user, id) {
   await checkSection(env, user, id);
-  await env.DB.batch([env.DB.prepare("DELETE FROM placements WHERE section_id = ?").bind(id), env.DB.prepare("DELETE FROM sections WHERE id = ?").bind(id)]);
+  const fixed = (await listSections(env, user)).find((s) => s.id === id).fixed;
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM placements WHERE section_id = ?").bind(id),
+    env.DB.prepare(fixed ? "UPDATE sections SET name = '' WHERE id = ?" : "DELETE FROM sections WHERE id = ?").bind(id),
+  ]);
   return json({ ok: true });
 }
 
