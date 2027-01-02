@@ -405,6 +405,17 @@ const groups = {
       const p = await t.open({ ...PHONE, reducedMotion: "reduce" }, "/#/voorbeeld");
       await p.waitForSelector(".caption .open"); await p.tap(".caption .open"); await p.waitForSelector(".tracks li"); await t.landed(p); await t.close(p);
     });
+    await t.check("S4", async () => {
+      const p = await t.user(PHONE, "/#/toevoegen", [[1001]]);
+      const align = (text) => p.locator(`p:has-text('${text}')`).evaluate((e) => getComputedStyle(e).textAlign);
+      need((await align("Je ziet meteen of je hem al hebt")) !== "center", "uitleg op Toevoegen staat gecentreerd");
+      await p.goto(`${t.app.url}/#/`); await p.tap(".switch >> text=Kast");
+      const choose = async () => { const [f] = await Promise.all([p.waitForEvent("filechooser"), p.tap("button:has-text('Foto van je kast')")]); await f.setFiles({ name: "kast.png", mimeType: "image/png", buffer: PIXEL }); };
+      t.app.mock.state.reply = { rows: [2, 2] };
+      await choose(); await p.tap("text=Dit is mijn kast");
+      need((await align("Tik op een vak")) === "center", "uitleg in de eigen kast staat niet gecentreerd");
+      delete t.app.mock.state.reply;
+    });
   },
 };
 

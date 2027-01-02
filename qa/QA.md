@@ -55,6 +55,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | S1 | Niets steekt buiten beeld op 320, 390, 768 en 1280 pixels | Auto |
 | S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
 | S3 | Alles werkt met minder beweging ingeschakeld | Auto |
+| S4 | De uitleg op Toevoegen staat links onder de kop, die in de eigen kast gecentreerd | Auto |
 | X1 | Geen fouten in de pagina en niets geblokkeerd door het beveiligingsbeleid (verschijnt alleen als het misgaat) | Auto |
 | O1 | Echte site is bereikbaar, met de juiste beveiligingsregels | Auto live |
 | O2 | Zonder login geen gegevens | Auto live |
@@ -83,7 +84,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | T3 | Fragmenten van Apple en YouTube zijn er en zijn hoorbaar op een iPhone | Toestel |
 | T4 | Koppelen en bijwerken met een echt Discogs-account | Toestel |
 | T5 | Knoppen naar bol en Marktplaats geven zinnige resultaten | Toestel |
-| T6 | Barcode scannen in Safari op een iPhone: lezen, weigeren van de camera, slecht licht | Toestel |
+| T7 | Barcode scannen in Safari op een iPhone: lezen, weigeren van de camera, slecht licht | Toestel |
 
 ## Regels
 
