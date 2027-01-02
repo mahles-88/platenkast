@@ -46,6 +46,12 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | B1 | Beheer toont gebruikers en activiteit | Auto |
 | B2 | Beheer toont de waarde van collecties | Auto |
 | B3 | Gewone gebruikers komen niet in beheer | Auto |
+| E1 | In de kast naar een vak springen | Auto |
+| E2 | Zoeken beweegt de kast naar de plaat en noemt het vak | Auto |
+| E3 | Vak maken en een hele groep platen erin zetten | Auto |
+| E4 | Foto van de kast geeft een voorstel; aanpassen en bewaren werkt | Auto |
+| E5 | Foto van een vak zet herkende platen erin en noemt wat niet gevonden is | Auto |
+| E6 | Bij twijfel kies je zelf; ongedaan maken zet alles terug | Auto |
 | S1 | Niets steekt buiten beeld op 320, 390, 768 en 1280 pixels | Auto |
 | S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
 | S3 | Alles werkt met minder beweging ingeschakeld | Auto |
@@ -73,6 +79,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | --- | --- | --- |
 | T1 | Vegen, tikken en de animatie op een echte iPhone in Safari | Toestel |
 | T2 | Foto maken met de camera; de juiste plaat wordt gevonden | Toestel |
+| T6 | Foto van een echte kast en van een vol vak: vorm klopt, ruggen worden herkend | Toestel |
 | T3 | Fragmenten van Apple en YouTube zijn er en zijn hoorbaar op een iPhone | Toestel |
 | T4 | Koppelen en bijwerken met een echt Discogs-account | Toestel |
 | T5 | Knoppen naar bol en Marktplaats geven zinnige resultaten | Toestel |

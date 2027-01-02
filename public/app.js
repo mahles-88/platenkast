@@ -4,6 +4,8 @@ import { fly, frameOf } from "./flight.js";
 import { artwork, createDemo } from "./demo.js";
 import { best, judge } from "./match.js";
 import { scan } from "./scanner.js";
+import { createCabinetView } from "./cabinet.js";
+import { arrangeScreen, copyOf, NOWHERE } from "./sections.js";
 
 const $app = document.getElementById("app");
 const $record = document.getElementById("record");
@@ -103,6 +105,9 @@ function cover(item, big) {
 let me = null;
 let demo = null; // voorbeeldkast in de browser, zonder server
 let items = [];
+let sections = []; // vakken van de kast, op volgorde
+let cabinet = []; // vorm van de kast: vakken per rij
+let cabinetView = null;
 let syncing = null;
 const filters = { q: "", format: "", genre: "", label: "", decade: "", sort: "added" };
 let lastSearch = { q: "", page: 1, pages: 0, results: null };
@@ -116,7 +121,11 @@ const decade = (i) => (i.year ? `${Math.floor(i.year / 10) * 10}` : "");
 const formatName = (i) => (i.format ?? "").split(",")[0];
 
 async function load() {
-  items = (await api("GET", "items")).items;
+  const had = sections.length;
+  ({ items, sections = [], cabinet = [] } = await api("GET", "items"));
+  // Wie zijn kast heeft ingedeeld, ziet hem ook zo.
+  if (!had && sections.length) filters.sort = "home";
+  if (!sections.length && filters.sort === "home") filters.sort = "added";
 }
 
 const route = () => location.hash.replace(/^#\/?/, "").split("/");
@@ -419,10 +428,87 @@ const SORTS = {
   catno: ["Catalogusnummer", (a, b) => (a.label ?? "").localeCompare(b.label ?? "", "nl") || (a.catno ?? "").localeCompare(b.catno ?? "", "nl", { numeric: true })],
   rating: ["Hoogste rating", (a, b) => b.rating - a.rating],
   dusty: ["Langst niet gedraaid", (a, b) => (a.last_played ?? 0) - (b.last_played ?? 0)],
+  home: ["Zoals thuis", (a, b) => shelfOrder(a) - shelfOrder(b) || SORTS.artist[1](a, b)],
 };
 
-function filtered() {
-  const words = filters.q.toLowerCase().split(/\s+/).filter(Boolean);
+/* De kast zoals thuis: vak voor vak, en daarbinnen op artiest. */
+const shelfOrder = (i) => { const n = sections.findIndex((s) => s.id === i.section_id); return n < 0 ? sections.length : n; };
+const sectionName = (id) => sections.find((s) => s.id === id)?.name ?? NOWHERE;
+// Zoeken laat de kast dan heel en beweegt hem naar de plaat.
+const seeking = () => view === "shelf" && filters.sort === "home";
+let goal = null; // plaat waar de kast naartoe beweegt zodra hij er weer staat
+let hit = -1;
+
+function hits() {
+  if (!shelf || !seeking() || !filters.q.trim()) return [];
+  const found = new Set(filtered(filters.q).map((i) => i.id));
+  return shelf.items.flatMap((i, n) => (found.has(i.id) ? [n] : []));
+}
+function drawFound(n = 0) {
+  const line = document.getElementById("found");
+  const list = hits();
+  line.hidden = !shelf || !seeking() || !filters.q.trim();
+  if (line.hidden) return;
+  if (!list.length) return line.replaceChildren("Niet gevonden. Pas je zoekopdracht of filters aan.");
+  hit = (n + list.length) % list.length;
+  const item = shelf.items[list[hit]];
+  line.replaceChildren(h("span", {}, `${list.length > 1 ? `${hit + 1} van ${list.length}, in ` : "Staat in "}`, h("strong", {}, sectionName(item.section_id))), ...(list.length > 1 ? [btn("Volgende", () => drawFound(hit + 1), "quiet")] : []));
+  shelfItem = item.id;
+  shelf.seek(list[hit]);
+}
+let typing;
+function searchCrate(q) {
+  filters.q = q;
+  if (!shelf || !seeking()) return drawCrate();
+  clearTimeout(typing);
+  typing = setTimeout(drawFound, 220);
+}
+
+/** Vakken boven de kast: tik erop en de kast beweegt erheen. */
+function drawSections(list) {
+  const row = document.getElementById("sections");
+  const counts = new Map();
+  for (const i of list) counts.set(shelfOrder(i), (counts.get(shelfOrder(i)) ?? 0) + 1);
+  const names = [...sections.map((s) => s.name), counts.has(sections.length) && NOWHERE].filter(Boolean);
+  row.replaceChildren(
+    ...(sections.length ? names.map((name, n) => h("button", { type: "button", "data-n": n, disabled: !counts.has(n), "aria-label": `Naar ${name}, ${count(counts.get(n) ?? 0, "plaat", "platen")}`, onclick: () => jumpTo(n) }, name)) : []),
+    h("a", { href: "#/indelen" }, sections.length ? "Indelen" : "Deel je kast in zoals thuis"),
+  );
+}
+function markSection(n) {
+  const row = document.getElementById("sections");
+  for (const b of row?.querySelectorAll("button") ?? []) {
+    const on = Number(b.dataset.n) === n;
+    if (on === b.hasAttribute("aria-current")) continue;
+    on ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current");
+    if (on) row.scrollTo({ left: b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: still.matches ? "instant" : "smooth" });
+  }
+}
+function jumpTo(n) {
+  if (filters.sort !== "home") {
+    filters.sort = "home";
+    const sort = document.querySelector('[aria-label="Sorteren"]');
+    if (sort) sort.value = "home";
+    drawCrate();
+  }
+  if (view === "grid") return document.getElementById(`vak-${n}`)?.scrollIntoView({ behavior: still.matches ? "auto" : "smooth", block: "start" });
+  const first = shelf?.items.findIndex((i) => shelfOrder(i) === n) ?? -1;
+  if (first < 0) return;
+  // Net hertekend: wacht tot het schap zijn maten kent.
+  const mine = shelf;
+  requestAnimationFrame(() => requestAnimationFrame(() => mine === shelf && mine.spinTo(first)));
+}
+/** Toont een plaat op haar plek in de kast, los van zoekopdracht en filters. */
+function showAtHome(id) {
+  Object.assign(filters, { q: "", format: "", genre: "", label: "", decade: "", sort: "home" });
+  view = "shelf";
+  goal = id;
+  if (route()[0]) location.hash = "#/";
+  else render();
+}
+
+function filtered(q = seeking() ? "" : filters.q) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   return collection()
     .filter((i) => {
       const text = [i.artist, i.title, i.label, i.catno, i.year, i.note, ...i.styles].join(" ").toLowerCase();
@@ -445,8 +531,9 @@ function picker(key, label, options) {
   );
 }
 
-let view = localStorage.getItem("view") === "grid" ? "grid" : "shelf";
+let view = ["grid", "cabinet"].includes(localStorage.getItem("view")) ? localStorage.getItem("view") : "shelf";
 let shelf = null;
+let cabinetHits = null; // gevonden platen zolang er gezocht of gefilterd wordt
 let shelfItem = null; // onthoudt waar je gebleven was
 
 function dropShelf() {
@@ -459,8 +546,23 @@ function drawCrate() {
   if (!crate) return;
   dropShelf();
   const list = filtered();
+  if (view === "cabinet") {
+    for (const id of ["nothing", "found"]) document.getElementById(id).hidden = true;
+    document.getElementById("sections").replaceChildren();
+    const narrowed = ["q", "format", "genre", "label", "decade"].some((key) => filters[key].trim());
+    cabinetView ??= createCabinetView({
+      h, btn, act, toast, api, count, cover, load, still, shrink, collection, goTo: goToSection,
+      me: () => me, demo: () => Boolean(demo), sections: () => sections, cabinet: () => cabinet, matches: () => cabinetHits,
+    });
+    cabinetHits = narrowed ? new Set(list.map((i) => i.id)) : null;
+    return cabinetView.show(crate);
+  }
   document.getElementById("nothing").hidden = list.length > 0;
+  drawSections(list);
+  if (!shelf) document.getElementById("found").hidden = true;
   if (!list.length) return crate.replaceChildren();
+  if (view === "grid" && filters.sort === "home")
+    return crate.replaceChildren(...[...new Set(list.map(shelfOrder))].map((n) => h("section", { class: "section", id: `vak-${n}` }, h("h2", {}, sections[n]?.name ?? NOWHERE), h("ul", { class: "crate" }, list.filter((i) => shelfOrder(i) === n).map(tile)))));
   if (view === "grid") return crate.replaceChildren(h("ul", { class: "crate" }, list.map(tile)));
 
   const caption = h("div", { class: "caption", "aria-live": "polite" });
@@ -471,15 +573,23 @@ function drawCrate() {
     onOpen: (item) => openRecord(item),
     onActive: (item, n, hovered) => {
       if (!hovered) shelfItem = item.id;
+      markSection(filters.sort === "home" ? shelfOrder(item) : -1);
       caption.replaceChildren(
         h("button", { type: "button", class: "link open", onclick: () => openRecord(item) }, item.title),
         h("p", {}, [item.artist, item.year].filter(Boolean).join(", ")),
         h("div", { class: "mini", role: "img", "aria-label": item.rating ? `${item.rating} van 5 sterren` : "Nog geen rating" }, [1, 2, 3, 4, 5].map((k) => star(k <= item.rating))),
-        h("p", { class: "soft" }, `${n + 1} van ${list.length}`),
+        h("p", { class: "soft" }, [sections.length > 0 && sectionName(item.section_id), `${n + 1} van ${list.length}`].filter(Boolean).join(" · ")),
       );
     },
   });
   crate.replaceChildren(shelf.root, caption);
+  const n = goal ? list.findIndex((i) => i.id === goal) : -1;
+  goal = null;
+  if (n >= 0) {
+    shelf.root.focus({ preventScroll: true });
+    shelf.root.scrollIntoView({ block: "center" });
+    shelf.seek(n);
+  } else drawFound();
 }
 
 function pickRandom() {
@@ -516,7 +626,7 @@ function library() {
       h(
         "div",
         { class: "actions" },
-        h("div", { class: "switch", role: "group", "aria-label": "Weergave" }, [["shelf", "Schap"], ["grid", "Raster"]].map(([key, text]) =>
+        h("div", { class: "switch", role: "group", "aria-label": "Weergave" }, [["cabinet", "Kast"], ["shelf", "Schap"], ["grid", "Raster"]].map(([key, text]) =>
           h("button", { type: "button", "aria-pressed": String(view === key), onclick: (e) => {
             view = key;
             localStorage.setItem("view", key);
@@ -528,7 +638,12 @@ function library() {
     h(
       "div",
       { class: "filters" },
-      h("input", { type: "search", placeholder: "Zoek in je collectie", "aria-label": "Zoek in je collectie", value: filters.q, oninput: (e) => { filters.q = e.target.value; drawCrate(); } }),
+      h("input", { type: "search", placeholder: "Zoek in je collectie", "aria-label": "Zoek in je collectie", value: filters.q, oninput: (e) => searchCrate(e.target.value), onkeydown: (e) => {
+        if (e.key !== "Enter" || !seeking()) return;
+        // Op een telefoon eerst het toetsenbord weg, zodat je de kast ziet.
+        if (matchMedia("(pointer: coarse)").matches) e.target.blur();
+        else drawFound(hit + 1);
+      } }),
       h("div", { class: "picks" },
       btn("Kies een plaat voor me", pickRandom, "pink"),
       canScan && matchMedia("(pointer: coarse)").matches && h("a", { class: "btn quiet", href: "#/toevoegen/scan" }, "Heb ik deze al?"),
@@ -536,9 +651,11 @@ function library() {
       picker("genre", "Genre", choice("Alle genres", uniq((i) => i.genres))),
       picker("label", "Label", choice("Alle labels", uniq((i) => i.label))),
       picker("decade", "Decennium", choice("Alle jaren", uniq(decade), "Jaren")),
-      picker("sort", "Sorteren", Object.entries(SORTS).map(([k, [text]]) => [k, text]))),
+      picker("sort", "Sorteren", Object.entries(SORTS).filter(([k]) => k !== "home" || sections.length).map(([k, [text]]) => [k, text]))),
     ),
     h("p", { id: "nothing", class: "lead", hidden: true }, "Geen platen gevonden. Pas je zoekopdracht of filters aan."),
+    h("div", { id: "sections", class: "jump", role: "group", "aria-label": "Vakken" }),
+    h("p", { id: "found", class: "found", role: "status", hidden: true }),
     h("div", { id: "crate" }),
   ];
   queueMicrotask(drawCrate);
@@ -641,15 +758,16 @@ function verdict(found) {
   return box;
 }
 
-/** Verkleint een foto tot JPEG van hooguit 1400 pixels, zodat hij snel verstuurd is. */
-async function shrink(file) {
+/** Verkleint een foto tot JPEG, zodat hij snel verstuurd is. */
+async function shrink(file, { edge = 1400, area = Infinity } = {}) {
   try {
     const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height), Math.sqrt(area / (bitmap.width * bitmap.height)));
     const canvas = h("canvas", { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
     canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close();
-    return canvas.toDataURL("image/jpeg", 0.85);
+    const jpeg = canvas.toDataURL("image/jpeg", 0.85);
+    return jpeg.length < 2_900_000 ? jpeg : canvas.toDataURL("image/jpeg", 0.6);
   } catch {
     throw new Error("Deze foto kan niet worden gelezen. Maak een nieuwe.");
   }
@@ -928,7 +1046,7 @@ function account() {
 const DID = {
   signup: "maakte een account", login: "logde in", link: "koppelde Discogs", unlink: "ontkoppelde Discogs", sync: "werkte bij met Discogs",
   add: "voegde toe", want: "zette op de wantlist", remove: "verwijderde", unwant: "haalde van de wantlist", unrate: "wiste de rating van",
-  play: "draaide", unplay: "maakte een draaibeurt ongedaan van", photo: "zocht met een foto", export: "downloadde de collectie",
+  play: "draaide", unplay: "maakte een draaibeurt ongedaan van", photo: "zocht met een foto", shelf: "deelde de kast in met een foto", export: "downloadde de collectie",
 };
 const didWhat = (type) => DID[type] ?? (type.startsWith("rate") ? `gaf ${count(Number(type.slice(4)), "ster", "sterren")} aan` : type);
 const clock = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit" });
@@ -1025,6 +1143,9 @@ function reset() {
   items = [];
   alerts = [];
   alertTicket++;
+  sections = [];
+  cabinet = [];
+  cabinetView = null;
   lastSearch = { q: "", page: 1, pages: 0, results: null };
   Object.assign(filters, { q: "", format: "", genre: "", label: "", decade: "", sort: "added" });
   location.hash = "#/";
@@ -1185,6 +1306,26 @@ async function openRecord(item, source) {
   const stage = h("div", { class: "stage" }, sleeve);
   const info = h("div", { class: "info" }, h("div", { class: "top" }, h("div", {}, h("h2", {}, item.title), item.artist && h("p", { class: "artist" }, item.artist)), close));
   close.classList.add("close");
+  // In welk vak staat dit exemplaar?
+  const placeField = () => {
+    if (!sections.length) return h("p", {}, h("a", { href: "#/indelen", onclick: () => $record.close() }, "Deel je kast in"), " om te onthouden waar deze plaat staat.");
+    const find = btn("Toon in de kast", () => { goal = id; origin = null; closeRecord(); }, "quiet");
+    const pick = h("select", { onchange: async () => {
+      pick.disabled = true;
+      try {
+        await api("PUT", "placements", { section: pick.value || null, items: [id] });
+        await load();
+        toast(pick.value ? `Staat nu in ${sectionName(pick.value)}` : "Staat nu in geen vak");
+      } catch (e) {
+        toast(e.message);
+      }
+      pick.disabled = false;
+      pick.value = own()?.section_id ?? "";
+      pick.focus();
+    } }, [["", NOWHERE], ...sections.map((s) => [s.id, s.name])].map(([value, text]) => h("option", { value, selected: value === (own().section_id ?? "") }, text)));
+    const copy = copyOf(own(), collection());
+    return h("div", { class: "place" }, h("label", {}, copy ? `Vak van ${copy}` : "Staat in vak", pick), find);
+  };
   const offer = h("p", { class: "soft" }, "Prijs ophalen");
   const trend = h("dl", { class: "facts" }, priceTrend(item.release_id));
 
@@ -1243,6 +1384,7 @@ async function openRecord(item, source) {
         await load();
         drawPlays();
       }), "pink")));
+      info.append(placeField());
     } else {
       info.append(h("div", { class: "actions" }, btn("Gekocht, zet in collectie", act(async () => { await add(item.release_id, "collection"); $record.close(); }))));
       // De platen in de voorbeeldkast bestaan niet echt, dus daar valt niets te kopen.
@@ -1323,6 +1465,7 @@ $record.addEventListener("close", () => {
   $record.replaceChildren();
   origin = null;
   shelf?.release();
+  if (goal && me) return showAtHome(goal);
   if (!me || JSON.stringify(items) === before) return;
   if (route()[0] === "toevoegen") return recheck();
   // Staan dezelfde platen er nog, dan blijft het schap staan en verandert alleen de tekst.
@@ -1340,6 +1483,18 @@ const SCREENS = {
   cijfers: ["Cijfers", stats],
   account: ["Account", account],
 };
+
+const arrangement = () => arrangeScreen({
+  h, btn, act, toast, api, count, cover, load, still, collection,
+  sections: () => sections,
+  goTo: goToSection,
+});
+
+function goToSection(id) {
+  const first = collection().filter((i) => i.section_id === id).sort(SORTS.home[1])[0];
+  if (first) showAtHome(first.id);
+  else toast("Er staan nog geen platen in dit vak");
+}
 
 function render() {
   stopCamera();
@@ -1372,8 +1527,9 @@ function render() {
     return $app.replaceChildren(welcome());
   }
   const beheer = name === "beheer" && !demo;
+  const arrange = name === "indelen";
   const current = beheer ? "account" : SCREENS[name] ? name : "";
-  const [heading, screen] = beheer ? ["Beheer", adminScreen] : SCREENS[current];
+  const [heading, screen] = beheer ? ["Beheer", adminScreen] : arrange ? ["Indelen", arrangement] : SCREENS[current];
   document.title = `${heading} | Platenkast`;
   $app.replaceChildren(
     h("header", { class: "bar" }, h("a", { class: "brand", href: "#/" }, "Platenkast", location.hostname.startsWith("test.") && h("span", { class: "test" }, "Test")), h("nav", { "aria-label": "Hoofdmenu" }, Object.entries(SCREENS).map(([key, [text]]) => h("a", { href: `#/${key}`, "aria-current": key === current && "page" }, text, key === "wantlist" && h("span", { id: "badge", class: "badge", hidden: true }))))),

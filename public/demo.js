@@ -58,6 +58,39 @@ export function createDemo() {
   // Eén alarm is al afgegaan, zodat je ziet hoe een melding eruitziet.
   items[18].alert = 20;
 
+  // Een kast van twee bij twee; het laatste vak is leeg en de laatste platen liggen nog los.
+  let cabinet = [2, 2];
+  let sections = [{ id: "s1", name: "Rock en reggae" }, { id: "s2", name: "Elektronisch en soul" }, { id: "s3", name: "Jazz" }, { id: "s4", name: "" }];
+  const size = () => cabinet.reduce((n, r) => n + r, 0);
+  const named = () => {
+    const spots = cabinet.flatMap((n, r) => Array.from({ length: n }, (_, c) => (n > 1 ? `Rij ${r + 1}, vak ${c + 1}` : `Plank ${r + 1}`)));
+    return sections.map((s, n) => ({ id: s.id, name: s.name || spots[n] || `Los vak ${n + 1 - spots.length}`, fixed: n < spots.length }));
+  };
+  // Zelfde regels als saveCabinet in src/sections.js.
+  const reshape = (rows) => {
+    const all = named();
+    const loose = sections.slice(size());
+    const spots = new Map();
+    let n = 0;
+    cabinet.forEach((length, r) => { for (let c = 0; c < length && n < sections.length; c++, n++) spots.set(`${r}-${c}`, sections[n]); });
+    const filled = rows.flatMap((length, r) => Array.from({ length }, (_, c) => {
+      const here = spots.get(`${r}-${c}`);
+      spots.delete(`${r}-${c}`);
+      return here ?? (!cabinet.length && loose.shift()) ?? null;
+    })).map((s) => s || { id: `s${next++}`, name: "" });
+    const over = [...spots.values()].filter((s) => s.name || items.some((i) => i.section_id === s.id)).map((s) => ({ id: s.id, name: all.find((x) => x.id === s.id).name }));
+    sections = [...filled, ...over, ...loose];
+    cabinet = rows;
+  };
+  const home = { Rock: "s1", Reggae: "s1", Electronic: "s2", "Funk / Soul": "s2", Jazz: "s3" };
+  for (const i of items) i.section_id = i.list === "collection" && Number(i.id.slice(1)) < 15 ? home[i.genres[0]] : null;
+  const sectionName = (value, self) => {
+    const name = value.replace(/\s+/g, " ").trim();
+    if (!name) throw new Error("Geef het vak een naam.");
+    if (named().some((s) => s.id !== self && s.name.toLowerCase() === name.toLowerCase())) throw new Error(`Je hebt al een vak ‘${name}’.`);
+    return name;
+  };
+
   const withPlays = (i) => {
     const mine = plays.filter((p) => p.release_id === i.release_id);
     return { ...i, plays: mine.length, last_played: mine.length ? Math.max(...mine.map((p) => p.played_at)) : null };
@@ -68,7 +101,28 @@ export function createDemo() {
     const [, area, id, action] = url.pathname.split("/");
     const at = `${method} ${area}${action ? "/" + action : ""}`;
     const release = catalog.find((r) => r.release_id === Number(id ?? body.release_id));
-    if (at === "GET items") return { items: items.map(withPlays).sort((a, b) => b.added_at - a.added_at) };
+    if (at === "GET items") return { items: items.map(withPlays).sort((a, b) => b.added_at - a.added_at), sections: named(), cabinet };
+    if (at === "PUT cabinet") {
+      reshape(body.rows);
+      return { rows: cabinet };
+    }
+    if (at === "POST sections") {
+      const made = { id: `s${next++}`, name: sectionName(body.name) };
+      sections.push(made);
+      return made;
+    }
+    if (at === "PUT sections" && id) sections.find((s) => s.id === id).name = sectionName(body.name, id);
+    else if (at === "PUT sections") sections.sort((a, b) => body.ids.indexOf(a.id) - body.ids.indexOf(b.id));
+    if (at === "DELETE sections") {
+      if (named().find((s) => s.id === id).fixed) sections.find((s) => s.id === id).name = "";
+      else sections = sections.filter((s) => s.id !== id);
+      for (const i of items) if (i.section_id === id) i.section_id = null;
+    }
+    if (at === "PUT placements") {
+      const moved = items.filter((i) => i.list === "collection" && body.items.includes(i.id));
+      for (const i of moved) i.section_id = body.section || null;
+      return { placed: moved.length };
+    }
     if (at === "GET prices") return { prices: items.filter((i) => i.list === "wants").map((i) => { const [lowest, month, year] = ask(i.release_id); return { release_id: i.release_id, lowest, for_sale: 9, month, year, since: "2026-06-01" }; }) };
     if (at === "POST alerts") return { alerts: items.filter((i) => i.alert >= ask(i.release_id)[0] && !i.seen).map((i) => ({ release_id: i.release_id, max: i.alert, price: ask(i.release_id)[0] })) };
     if (area === "alerts") {
