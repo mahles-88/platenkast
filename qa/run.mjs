@@ -7,7 +7,9 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { startApp } from "../scripts/demo.js";
 
-const { chromium, devices } = createRequire("/usr/lib/")("playwright");
+// Uit het project als het daar staat (GitHub), anders de algemene installatie.
+const load = (from) => { try { return createRequire(from)("playwright"); } catch { return null; } };
+const { chromium, devices } = load(import.meta.url) ?? load("/usr/lib/");
 const LIVE = "https://platenkast.mahles.nl";
 const live = process.argv.includes("--live");
 const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));

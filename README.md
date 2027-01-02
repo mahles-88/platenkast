@@ -31,7 +31,7 @@ Tests: `npm test`. Lokaal met de echte Discogs: kopieer `.env.example` naar `.en
 
 ## Testen
 
-Nieuwe dingen gaan eerst naar de branch `testing`. Die staat op https://test.platenkast.mahles.nl, met een eigen database, dus accounts en platen staan los van de echte site. Koppelen met Discogs gaat daar wel naar je echte Discogs-account. Na akkoord gaat `testing` naar `main`. De dagelijkse prijsmeting draait alleen op de echte site; op de testsite wordt gemeten als je de wantlist opent. Een alarm meet ook zodra je het instelt: kies een bedrag boven de huidige prijs en de melding komt meteen.
+De werkwijze met branches en live zetten staat in `CLAUDE.md`. Nieuwe dingen gaan eerst naar de branch `testing`. Die staat op https://test.platenkast.mahles.nl, met een eigen database, dus accounts en platen staan los van de echte site. Koppelen met Discogs gaat daar wel naar je echte Discogs-account. Na akkoord gaat alleen die ene functie naar `main`. De dagelijkse prijsmeting draait alleen op de echte site; op de testsite wordt gemeten als je de wantlist opent. Een alarm meet ook zodra je het instelt: kies een bedrag boven de huidige prijs en de melding komt meteen.
 
 De vaste controles staan in `qa/QA.md` (functies) en `qa/SAFETY.md` (veiligheid en privacy). `npm run qa` test alle functies in een browser, `npm run qa -- --live` de echte site.
 

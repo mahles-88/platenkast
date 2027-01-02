@@ -9,7 +9,7 @@
     "demo": "node scripts/demo.js",
     "dev": "node --env-file=.env scripts/dev.js",
     "migrate": "node --env-file-if-exists=.env scripts/migrate.js",
-    "build": "node scripts/migrate.js --deploy",
+    "build": "env -u TURSO_DATABASE_URL -u TURSO_AUTH_TOKEN npm test && node scripts/version.js && node scripts/migrate.js --deploy",
     "qa": "node qa/run.mjs",
     "test": "node --test --test-timeout=120000 test/*.test.js"
   },
