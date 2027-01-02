@@ -48,8 +48,10 @@ export function createDemo() {
   const DAY = 864e5;
   const catalog = RECORDS.split("\n").map((line, i) => {
     const [artist, title, year, genre, style, label] = line.split("|");
-    return { release_id: i + 1, artist, title, year: Number(year), format: i % 7 === 3 ? "CD, Album" : "Vinyl, LP, Album", label, catno: `${label.slice(0, 2).toUpperCase()} ${String(100 + i)}`, genres: [genre], styles: [style], cover: artwork(i), thumb: artwork(i) };
+    return { release_id: i + 1, artist, title, year: Number(year), format: i % 7 === 3 ? "CD, Album" : "Vinyl, LP, Album", label, catno: `${label.slice(0, 2).toUpperCase()} ${String(100 + i)}`, genres: [genre], styles: [style], cover: artwork(i), thumb: artwork(i), master_id: i + 1, barcode: `20000000${String(i + 1).padStart(4, "0")}` };
   });
+  // Latere persingen: van een plaat in de kast, en van een die er niet in staat.
+  for (const [of, year] of [[4, 2016], [23, 2003]]) catalog.push({ ...catalog[of - 1], release_id: catalog.length + 1, year, format: "Vinyl, LP, Album, Reissue", catno: `${catalog[of - 1].catno} R`, barcode: `20000000${String(catalog.length + 1).padStart(4, "0")}` });
   const plays = [[3, 1], [7, 1], [3, 4], [14, 6], [1, 9], [3, 15]].map(([release_id, ago]) => ({ release_id, played_at: Date.now() - ago * DAY }));
   let next = 100;
   let items = catalog.slice(0, 21).map((r, i) => ({ ...r, id: `d${i}`, list: i < 18 ? "collection" : "wants", on_discogs: 0, rating: i < 18 ? [5, 3, 5, 4, 0, 4][i % 6] : 0, added_at: Date.now() - i * 9 * DAY, note: i === 2 ? "Gevonden op Koningsdag, hoes heeft een vouw." : null }));
@@ -81,7 +83,8 @@ export function createDemo() {
     if (at === "GET plays") return { plays: [...plays].sort((a, b) => b.played_at - a.played_at) };
     if (at === "GET search") {
       const words = (url.searchParams.get("q") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-      const hits = catalog.filter((r) => words.every((w) => `${r.artist} ${r.title} ${r.label} ${r.catno} ${r.styles}`.toLowerCase().includes(w)));
+      const code = words.join("").replace(/-/g, "");
+      const hits = /^\d{8,14}$/.test(code) ? catalog.filter((r) => r.barcode === code) : catalog.filter((r) => words.every((w) => `${r.artist} ${r.title} ${r.label} ${r.catno} ${r.styles}`.toLowerCase().includes(w)));
       return { pages: 1, results: hits.map((r) => ({ ...r, title: `${r.artist} - ${r.title}`, artist: undefined, country: "Nederland" })) };
     }
     if (at === "GET releases")

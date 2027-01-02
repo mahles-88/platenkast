@@ -3,7 +3,7 @@ import { client, toItem } from "./discogs.js";
 import { record } from "./prices.js";
 import { log } from "./admin.js";
 
-const COLUMNS = ["artist", "title", "year", "format", "label", "catno", "genres", "styles", "thumb", "cover"];
+const COLUMNS = ["artist", "title", "year", "format", "label", "catno", "genres", "styles", "thumb", "cover", "master_id"];
 const nameOf = (i) => `${i.artist} - ${i.title}`;
 const syncRun = (user) => (user.sync_state ? JSON.parse(user.sync_state).run : null);
 
@@ -137,7 +137,7 @@ export async function undoPlay(env, user, id) {
 
 /** Eén treffer van Discogs, zoals de zoeklijst hem toont. */
 export const toResult = (r) => ({
-  release_id: r.id, title: r.title.replace(/ \(\d+\)(?= - )/g, ""), year: r.year, country: r.country, format: [...new Set(r.format)].join(", "),
+  release_id: r.id, master_id: r.master_id || null, title: r.title.replace(/ \(\d+\)(?= - )/g, ""), year: r.year, country: r.country, format: [...new Set(r.format)].join(", "),
   label: r.label?.[0], catno: r.catno, thumb: r.thumb || r.cover_image,
 });
 
@@ -146,7 +146,12 @@ export async function search(env, user, params) {
   if (!q) return json({ results: [], pages: 0 });
   const digits = q.replace(/[\s-]/g, "");
   const page = Math.max(1, Number.parseInt(params.get("page"), 10) || 1);
-  const data = await (await client(env, user)).search({ ...(/^\d{8,14}$/.test(digits) ? { barcode: digits } : { q }), page });
+  const discogs = await client(env, user);
+  const scanned = /^\d{8,14}$/.test(digits);
+  let data = await discogs.search({ ...(scanned ? { barcode: digits } : { q }), page });
+  // Een Amerikaanse code telt 12 cijfers, maar scanners lezen er ook wel 13 met een nul vooraan.
+  const twin = /^0\d{12}$/.test(digits) ? digits.slice(1) : /^\d{12}$/.test(digits) ? `0${digits}` : null;
+  if (twin && !data.results?.length) data = await discogs.search({ barcode: twin, page });
   return json({
     pages: data.pagination?.pages ?? 1,
     results: (data.results ?? []).map(toResult),
