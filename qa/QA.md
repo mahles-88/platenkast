@@ -33,11 +33,11 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | Z1 | Zoeken, op de wantlist zetten en aan de collectie toevoegen | Auto |
 | Z2 | Foto herkent de plaat en telt één scan af | Auto |
 | Z3 | Na 10 scans in een maand is het op | Auto |
+| Z4 | Elke scan telt mee in het verbruik van Claude, ook een mislukte | `npm test` |
 | C1 | Barcode scannen: "Deze heb je al", jouw exemplaar draait uit de kast en de camera gaat uit | Auto |
 | C2 | Een andere persing wordt als andere persing gemeld | Auto |
 | C3 | Plaat die je niet hebt: direct toevoegen | Auto |
 | C4 | Zonder cameratoestemming een duidelijke melding | Auto |
-| Z4 | Elke scan telt mee in het verbruik van Claude, ook een mislukte | `npm test` |
 | W1 | Kooplink naar de juiste persing, met prijs | Auto |
 | W2 | Kopen-blok met winkels en prijsverloop over 30 dagen en een jaar | Auto |
 | W3 | Gekocht verhuist de plaat van wantlist naar collectie | Auto |
