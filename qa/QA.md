@@ -34,6 +34,12 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | W2 | Kopen-blok met winkels en prijsverloop over 30 dagen en een jaar | Auto |
 | W3 | Gekocht verhuist de plaat van wantlist naar collectie | Auto |
 | W4 | Dagelijkse prijsmeting werkt alleen met de sleutel | Auto |
+| R1 | Prijsalarm instellen; een ongeldig bedrag geeft uitleg | Auto |
+| R2 | Melding bij openen en op de wantlist, met verse prijs en grens | Auto |
+| R3 | Na "Gezien" blijft de melding weg, ook na herladen | Auto |
+| R4 | Na uitverkocht of een nieuwe grens komt de melding terug | Auto |
+| R5 | Alarm uitzetten | Auto |
+| R6 | De voorbeeldkast toont een melding | Auto |
 | L1 | Fragmenten spelen af en het lopende nummer is zichtbaar | Auto |
 | L2 | YouTube-video stopt het fragment | Auto |
 | L3 | Sluiten stopt al het geluid | Auto |

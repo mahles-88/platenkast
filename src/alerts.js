@@ -62,11 +62,10 @@ export async function checkAlerts(env, user) {
     .bind(user.id, now - RECHECK, now - FRESH)
     .all();
   if (due.length) await recheck(env, user, due.map((d) => d.release_id));
-  // Is de plaat uitverkocht, dan wacht de melding tot er weer een te koop staat.
   const { results } = await env.DB.prepare(
     `SELECT a.release_id, a.max_price AS max, CASE WHEN a.checked_at >= ?2 THEN p.lowest END AS price
      FROM alerts a JOIN prices p ON p.release_id = a.release_id AND p.day = (SELECT MAX(day) FROM prices WHERE release_id = a.release_id)
-     WHERE a.user_id = ?1 AND a.hit_at IS NOT NULL AND a.seen_at IS NULL AND p.lowest IS NOT NULL AND ${ON_WANTLIST}
+     WHERE a.user_id = ?1 AND a.hit_at IS NOT NULL AND a.seen_at IS NULL AND ${ON_WANTLIST}
      ORDER BY a.hit_at DESC`,
   )
     .bind(user.id, now - FRESH)

@@ -259,6 +259,46 @@ const groups = {
     });
   },
 
+  async alarm(t) {
+    const p = await t.user(PHONE, "/#/wantlist", [[1003, "wants"]]);
+    const shop = t.app.mock.state;
+    const set = async (text) => { await p.fill(".alarm-form input", text); await p.tap(".alarm-form .btn"); };
+    const show = async () => { await p.locator(".crate button").first().tap(); await p.waitForSelector(".tracks li"); await t.landed(p); };
+    const again = async (to) => { await p.goto(`${t.app.url}/#/${to}`); const answer = p.waitForResponse("**/api/alerts"); await p.reload(); await answer; await p.waitForTimeout(150); };
+    const card = ".alarms li:has-text('Kind Of Blue')";
+    await t.check("R1", async () => {
+      await show();
+      await set("veel"); await p.waitForSelector("#toast:has-text('Vul een bedrag in')");
+      await set("20"); await p.waitForSelector("text=Het alarm staat aan, tot en met € 20,00");
+      await t.close(p);
+    });
+    await t.check("R2", async () => {
+      await again(""); await p.waitForSelector(".notice.alarm:has-text('Kind Of Blue')");
+      need((await p.innerText("#badge")) === "1", "cijfer bij Wantlist ontbreekt");
+      await p.tap(".notice.alarm"); await p.waitForSelector(card);
+      const text = await p.innerText(card);
+      need(/17,50/.test(text) && /20,00/.test(text), `melding: ${text}`);
+    });
+    await t.check("R3", async () => {
+      await p.tap(`${card} >> text=Gezien`); await p.waitForSelector(card, { state: "detached" });
+      await again("wantlist"); need((await p.locator(card).count()) === 0, "melding komt dubbel");
+    });
+    await t.check("R4", async () => {
+      shop.forSale = 0; await t.call(p, "GET", "releases/1003");
+      await again("wantlist"); need((await p.locator(card).count()) === 0, "melding terwijl de plaat niet te koop is");
+      shop.forSale = 5; await t.call(p, "GET", "releases/1003");
+      await again("wantlist"); await p.waitForSelector(card);
+      await p.tap(`${card} >> text=Gezien`); await p.waitForSelector(card, { state: "detached" });
+      await show(); await set("18,50"); await p.waitForSelector("text=tot en met € 18,50"); await t.close(p); await p.waitForSelector(card);
+    });
+    await t.check("R5", async () => {
+      await show(); await p.tap("text=Alarm uitzetten"); await p.waitForSelector("text=Alarm aanzetten"); await t.close(p);
+      await p.waitForSelector(card, { state: "detached" });
+      need(!(await t.call(p, "GET", "items")).items[0].alert, "alarm staat nog aan");
+    });
+    await t.check("R6", async () => { const d = await t.open(PHONE, "/#/voorbeeld"); await d.tap(".notice.alarm"); await d.waitForSelector(".alarms li >> text=Nu vanaf"); });
+  },
+
   async luisteren(t) {
     const p = await t.open(DESK);
     await p.route("https://itunes.apple.com/**", (r) => r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { results: r.request().url().includes("/lookup") ? [1, 2, 4].map((i) => ({ wrapperType: "track", trackName: `Demotrack ${i}`, previewUrl: `https://audio-ssl.itunes.apple.com/${i}.wav` })) : [{ artistName: "Kraftwerk", collectionName: "Autobahn", collectionId: 5, collectionViewUrl: "https://music.apple.com/nl/album/5" }] } }));
