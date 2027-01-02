@@ -5,7 +5,7 @@ import { artwork, createDemo } from "./demo.js";
 import { best, judge } from "./match.js";
 import { scan } from "./scanner.js";
 import { createCabinetView } from "./cabinet.js";
-import { arrangeScreen, copyOf, NOWHERE } from "./sections.js";
+import { copyOf, NOWHERE } from "./sections.js";
 import { adminHash, inventPassword } from "./adminhash.js";
 
 const $app = document.getElementById("app");
@@ -579,8 +579,11 @@ function drawCrate() {
       me: () => me, demo: () => Boolean(demo), sections: () => sections, cabinet: () => cabinet, matches: () => cabinetHits,
     });
     cabinetHits = narrowed ? new Set(list.map((i) => i.id)) : null;
+    // Ruimte voor kast en bak samen: filters alleen als er een aan staat.
+    document.querySelector(".filters").classList.toggle("bare", ["format", "genre", "label", "decade"].every((key) => !filters[key]));
     return cabinetView.show(crate);
   }
+  document.querySelector(".filters").classList.remove("bare");
   document.getElementById("nothing").hidden = list.length > 0;
   drawSections(list);
   if (!shelf) document.getElementById("found").hidden = true;
@@ -1603,12 +1606,6 @@ const SCREENS = {
   account: ["Account", account],
 };
 
-const arrangement = () => arrangeScreen({
-  h, btn, act, toast, api, count, cover, load, still, collection,
-  sections: () => sections,
-  goTo: goToSection,
-});
-
 function goToSection(id) {
   const first = collection().filter((i) => i.section_id === id).sort(SORTS.home[1])[0];
   if (first) showAtHome(first.id);
@@ -1632,6 +1629,13 @@ function render() {
     history.replaceState(null, "", "#/beheer");
     return render();
   }
+  // Indelen gebeurt in de kast zelf.
+  if (name === "indelen") {
+    view = "cabinet";
+    localStorage.setItem("view", view);
+    history.replaceState(null, "", "#/");
+    return render();
+  }
   if (name === "voorbeeld") {
     if (!me) {
       demo = createDemo();
@@ -1650,9 +1654,8 @@ function render() {
     document.title = "Platenkast";
     return $app.replaceChildren(welcome());
   }
-  const arrange = name === "indelen";
   const current = SCREENS[name] ? name : "";
-  const [heading, screen] = arrange ? ["Indelen", arrangement] : SCREENS[current];
+  const [heading, screen] = SCREENS[current];
   document.title = `${heading} | Platenkast`;
   $app.replaceChildren(
     h("header", { class: "bar" }, h("a", { class: "brand", href: "#/" }, "Platenkast", location.hostname.startsWith("test.") && h("span", { class: "test" }, "Test")), h("nav", { "aria-label": "Hoofdmenu" }, Object.entries(SCREENS).map(([key, [text]]) => h("a", { href: `#/${key}`, "aria-current": key === current && "page" }, text, key === "wantlist" && h("span", { id: "badge", class: "badge", hidden: true }))))),

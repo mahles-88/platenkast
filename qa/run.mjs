@@ -397,22 +397,76 @@ const groups = {
       await p.waitForSelector(".caption:has-text('Nachtploeg')");
       need(/Elektronisch/.test(await p.innerText("#found")), "vak van de gevonden plaat ontbreekt");
     });
+    const bay = (p, name) => p.locator(`.bay button[aria-label^="${name}"]`);
+    const inBay = async (p, name) => Number((await bay(p, name).getAttribute("aria-label")).match(/(\d+) pla/)[1]);
+    const middle = async (at) => { const b = await at.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
     await t.check("E3", async () => {
+      await p.fill("[type=search]", "");
       await p.goto(`${t.app.url}/#/indelen`);
-      await p.fill("[name=name]", "Zolder"); await p.tap("text=Vak maken");
-      await p.waitForSelector(".sections strong:has-text('Zolder')");
-      await p.selectOption("[aria-label='Welke platen']", "all");
-      await p.locator(".group input").first().check();
-      await p.selectOption("[aria-label='Zet in vak']", { label: "Zolder" });
-      await p.tap(".placebar >> text=Zet in vak");
-      await p.waitForSelector("#toast:has-text('nu in Zolder')");
+      await p.waitForSelector(".tray h2:has-text('Nog geen vak (3)')");
+      const cdp = await p.context().newCDPSession(p);
+      const touch = (type, at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
+      const swipe = async (from, to) => {
+        await touch("touchStart", from);
+        // Eerst optillen: de pagina schuift dan zo dat de hele kast te zien is.
+        if (typeof to === "function") { for (let i = 1; i <= 4; i++) await touch("touchMove", { x: from.x, y: from.y - i * 8 }); await p.waitForTimeout(500); to = await to(); }
+        for (let i = 1; i <= 14; i++) { await touch("touchMove", { x: from.x + ((to.x - from.x) * i) / 14, y: from.y + ((to.y - from.y) * i) / 14 }); await p.waitForTimeout(16); }
+      };
+      const loose = await p.locator(".strip li").count();
+      const from = await middle(p.locator(".strip button").first());
+      await swipe(from, async () => { const to = await middle(bay(p, "Rij 2, vak 2")); return { x: to.x, y: to.y + 46 }; });
+      await p.waitForTimeout(80);
+      need((await p.locator(".ghost").count()) === 1 && (await p.locator(".bay.over").count()) === 1, "hoes hangt niet boven het vak");
+      await touch("touchEnd");
+      await p.waitForFunction((n) => document.querySelectorAll(".strip li").length === n, loose - 1);
+      need((await inBay(p, "Rij 2, vak 2")) === 1, "plaat ligt niet in het vak");
+      // Schuin omhoog pakt op, zijwaarts vegen bladert alleen.
+      const s = await middle(p.locator(".strip button").first());
+      await swipe(s, { x: s.x + 200, y: s.y - 100 });
+      need((await p.locator(".ghost").count()) === 1, "schuin omhoog pakt niets op");
+      await touch("touchCancel"); await p.waitForFunction(() => !document.querySelector(".ghost"));
+      const b = await middle(p.locator(".strip button").first());
+      await swipe({ x: 300, y: b.y }, { x: 120, y: b.y + 8 });
+      need((await p.locator(".ghost").count()) === 0, "bladeren pakt een hoes op");
+      await touch("touchEnd");
+      await p.tap(".tray >> text=Ongedaan maken");
+      await p.waitForFunction((n) => document.querySelectorAll(".strip li").length === n, loose);
     });
     await t.check("E8", async () => {
-      const q = await t.user({ viewport: { width: 390, height: 800 } }, "/#/indelen", [[1001]]);
-      await q.fill("[name=name]", "W".repeat(60)); await q.click("text=Vak maken");
-      await q.waitForSelector(".sift");
-      const over = await q.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-      need(over <= 0, `indelen is ${over}px te breed`);
+      // Het langste wat past, als naam van een plek in de kast en van een los vak.
+      const q = await t.user({ viewport: { width: 390, height: 800 } }, "/#/", [[1001]]);
+      await t.call(q, "PUT", "cabinet", { rows: [2, 2] });
+      await t.call(q, "POST", "sections", { name: "W".repeat(60) });
+      const { sections } = await t.call(q, "GET", "items");
+      await t.call(q, "PUT", `sections/${sections[0].id}`, { name: "M".repeat(60) });
+      await q.goto(`${t.app.url}/#/indelen`); await q.reload();
+      for (const name of ["MMM", "WWW"]) {
+        await q.click(`[data-drop="${sections[name === "MMM" ? 0 : 4].id}"]`);
+        await q.waitForSelector(`.tray h2:has-text('${name}')`);
+        const over = await q.evaluate(() => Math.max(document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll(".tray *, .loose *")].filter((e) => !e.closest(".strip")).map((e) => e.getBoundingClientRect().right - innerWidth)));
+        need(over <= 0, `indelen is ${over}px te breed`);
+      }
+    });
+    await t.check("E9", async () => {
+      const d = await t.open(DESK, "/#/voorbeeld");
+      await d.click(".switch >> text=Kast");
+      await bay(d, "Elektronisch").click();
+      await d.selectOption(".tray select", "genre");
+      const n = Number((await d.innerText(".strip li:first-child .soft")).match(/\d+/)[0]), before = await inBay(d, "Jazz");
+      need(n > 1, "stapel heeft maar één plaat");
+      const from = await middle(d.locator(".strip button").first());
+      await d.mouse.move(from.x, from.y); await d.mouse.down(); await d.mouse.move(from.x + 5, from.y - 30, { steps: 3 }); await d.waitForTimeout(500);
+      const to = await middle(bay(d, "Jazz"));
+      await d.mouse.move(to.x, to.y, { steps: 12 }); await d.waitForTimeout(60); await d.mouse.up();
+      await d.waitForFunction((x) => document.querySelector(".bay button[aria-label^='Jazz']").getAttribute("aria-label").includes(`, ${x} platen`), before + n);
+      // Loslaten buiten een vak verandert niets.
+      const rest = await d.locator(".strip li").count(), f = await middle(d.locator(".strip button").first());
+      await d.mouse.move(f.x, f.y); await d.mouse.down(); await d.mouse.move(20, 400, { steps: 8 }); await d.mouse.up(); await d.waitForTimeout(450);
+      need((await d.locator(".strip li").count()) === rest && (await d.locator(".ghost").count()) === 0, "loslaten buiten de kast gaat mis");
+      // Zonder slepen: aantikken en dan een vak, ook met het toetsenbord.
+      await d.locator(".strip button").first().press("Space");
+      await bay(d, "Rij 2, vak 2").press("Enter");
+      await d.waitForSelector(".bay button[aria-label^='Rij 2, vak 2']:not([aria-label$=' 0 platen'])");
     });
   },
 
@@ -487,7 +541,7 @@ const groups = {
       const choose = async () => { const [f] = await Promise.all([p.waitForEvent("filechooser"), p.tap("button:has-text('Foto van je kast')")]); await f.setFiles({ name: "kast.png", mimeType: "image/png", buffer: PIXEL }); };
       t.app.mock.state.reply = { rows: [2, 2] };
       await choose(); await p.tap("text=Dit is mijn kast");
-      need((await align("Tik op een vak")) === "center", "uitleg in de eigen kast staat niet gecentreerd");
+      await p.waitForSelector(".tray:has-text('Sleep naar een vak')");
       delete t.app.mock.state.reply;
     });
   },

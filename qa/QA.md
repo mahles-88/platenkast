@@ -54,12 +54,13 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | B6 | De pagina voor een nieuw beheerwachtwoord maakt een goede waarde voor Vercel en verstuurt niets | Auto |
 | E1 | In de kast naar een vak springen | Auto |
 | E2 | Zoeken beweegt de kast naar de plaat en noemt het vak | Auto |
-| E3 | Vak maken en een hele groep platen erin zetten | Auto |
+| E3 | Hoes met een vinger naar een vak slepen; zijwaarts vegen bladert alleen; ongedaan maken | Auto |
 | E4 | Foto van de kast geeft een voorstel; aanpassen en bewaren werkt | Auto |
 | E5 | Foto van een vak zet herkende platen erin en noemt wat niet in je collectie staat | Auto |
 | E6 | Bij twijfel kies je zelf; ongedaan maken zet alles terug | Auto |
 | E7 | Een ontbrekende plaat van de foto toevoegen; hij komt meteen in het vak | Auto |
 | E8 | Een heel lange vaknaam past op de telefoon | Auto |
+| E9 | Stapel met de muis slepen, buiten de kast loslaten, en aantikken met het toetsenbord | Auto |
 | S1 | Niets steekt buiten beeld op 320, 390, 768 en 1280 pixels | Auto |
 | S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
 | S3 | Alles werkt met minder beweging ingeschakeld | Auto |
@@ -89,6 +90,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | T1 | Vegen, tikken en de animatie op een echte iPhone in Safari | Toestel |
 | T2 | Foto maken met de camera; de juiste plaat wordt gevonden | Toestel |
 | T6 | Foto van een echte kast en van een vol vak: vorm klopt, ruggen worden herkend | Toestel |
+| T8 | Hoezen naar een vak slepen op een echte iPhone; bladeren in de bak blijft vlot | Toestel |
 | T3 | Fragmenten van Apple en YouTube zijn er en zijn hoorbaar op een iPhone | Toestel |
 | T4 | Koppelen en bijwerken met een echt Discogs-account | Toestel |
 | T5 | Knoppen naar bol en Marktplaats geven zinnige resultaten | Toestel |
