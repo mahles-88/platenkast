@@ -3,6 +3,7 @@ import { HttpError, json, setCookie } from "./http.js";
 import { decrypt } from "./security.js";
 import * as auth from "./auth.js";
 import * as lib from "./library.js";
+import { checkAlerts, removeAlert, seeAlert, setAlert } from "./alerts.js";
 import * as sec from "./sections.js";
 import { findRecord, photoCabinet, photoSection, shelfPhotosLeft } from "./recognize.js";
 import { admin, log, seen } from "./admin.js";
@@ -64,6 +65,10 @@ async function route(request, env) {
     case "DELETE releases/:id/plays": return lib.undoPlay(env, user, id);
     case "GET prices": return listPrices(env, user);
     case "POST prices": return refreshPrices(env, user);
+    case "POST alerts": return checkAlerts(env, user);
+    case "PUT alerts/:id": return setAlert(env, user, id, body);
+    case "DELETE alerts/:id": return removeAlert(env, user, id);
+    case "PUT alerts/:id/seen": return seeAlert(env, user, id);
     case "GET plays": return lib.listPlays(env, user);
     case "GET export": await log(env, user.id, "export"); return lib.exportCsv(env, user);
     case "GET value": linked(); return json(await lib.value(env, user));
@@ -80,7 +85,7 @@ async function route(request, env) {
       return json({ ok: true });
     case "DELETE account":
       await env.DB.batch(
-        ["events", "placements", "sections", "items", "notes", "plays", "sessions", "oauth_requests"]
+        ["alerts", "events", "placements", "sections", "items", "notes", "plays", "sessions", "oauth_requests"]
           .map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id))
           .concat(auth.forgetAttempts(env, user), env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id)),
       );

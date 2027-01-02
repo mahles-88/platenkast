@@ -7,17 +7,28 @@ const KEEP = 430; // dagen: een jaar plus speling
 const dayOf = (t) => new Date(t).toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" });
 const ago = (n) => dayOf(Date.now() - n * DAY);
 
-/** Bewaart de prijs van vandaag, als de plaat bij iemand op de wantlist staat. */
-export const record = (env, releaseId, { lowest_price, num_for_sale } = {}) =>
-  env.DB.prepare(
-    `INSERT INTO prices (release_id, day, lowest, for_sale) SELECT ?1, ?2, ?3, ?4
-     WHERE EXISTS (SELECT 1 FROM items WHERE release_id = ?1 AND list = 'wants')
-     ON CONFLICT DO UPDATE SET lowest = excluded.lowest, for_sale = excluded.for_sale`,
-  )
-    .bind(releaseId, ago(0), num_for_sale ? lowest_price : null, num_for_sale ?? 0)
-    .run();
+/**
+ * Bewaart de prijs van vandaag, als de plaat bij iemand op de wantlist staat, en werkt de alarmen bij:
+ * op of onder de grens gaat een alarm af, erboven of uitverkocht staat het weer scherp.
+ */
+export async function record(env, releaseId, { lowest_price, num_for_sale } = {}) {
+  const lowest = num_for_sale ? (lowest_price ?? null) : null;
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO prices (release_id, day, lowest, for_sale) SELECT ?1, ?2, ?3, ?4
+       WHERE EXISTS (SELECT 1 FROM items WHERE release_id = ?1 AND list = 'wants')
+       ON CONFLICT DO UPDATE SET lowest = excluded.lowest, for_sale = excluded.for_sale`,
+    ).bind(releaseId, ago(0), lowest, num_for_sale ?? 0),
+    env.DB.prepare(
+      `UPDATE alerts SET checked_at = ?2,
+         hit_at = CASE WHEN ?4 OR max_price < ?3 THEN NULL WHEN max_price >= ?3 THEN COALESCE(hit_at, ?2) ELSE hit_at END,
+         seen_at = CASE WHEN ?4 OR max_price < ?3 THEN NULL ELSE seen_at END
+       WHERE release_id = ?1`,
+    ).bind(releaseId, Date.now(), lowest === null ? null : Math.round(lowest * 100) / 100, num_for_sale ? 0 : 1),
+  ]);
+}
 
-async function measure(env, api, releases) {
+export async function measure(env, api, releases) {
   for (const { release_id } of releases) {
     const r = await api.release(release_id).catch((e) => {
       if (e.status === 404) return {}; // bestaat niet meer: telt als niet te koop
@@ -46,7 +57,8 @@ export async function refreshPrices(env, user) {
   const { results } = await env.DB.prepare(
     `SELECT i.release_id FROM items i WHERE i.user_id = ? AND i.list = 'wants'
        AND NOT EXISTS (SELECT 1 FROM prices p WHERE p.release_id = i.release_id AND p.day = ?)
-     ORDER BY (SELECT MAX(day) FROM prices p WHERE p.release_id = i.release_id) LIMIT 9`,
+     ORDER BY EXISTS (SELECT 1 FROM alerts a WHERE a.user_id = i.user_id AND a.release_id = i.release_id) DESC,
+       (SELECT MAX(day) FROM prices p WHERE p.release_id = i.release_id) LIMIT 9`,
   )
     .bind(user.id, ago(0))
     .all();
@@ -54,15 +66,23 @@ export async function refreshPrices(env, user) {
   return json({ done: results.length < 9 });
 }
 
-/** Dagelijkse ronde: wat het langst geleden is gemeten gaat voor, binnen de limiet van Discogs. */
+/**
+ * Dagelijkse ronde, binnen de limiet van Discogs. Platen met een alarm gaan voor, maar nemen hooguit 40 van de
+ * 50 plekken, zodat het prijsverloop van de rest doorloopt. Daarna gaat voor wat het langst geleden is gemeten.
+ */
 export async function dailyPrices(env, request) {
   if (!env.CRON_SECRET || request.headers.get("Authorization") !== `Bearer ${env.CRON_SECRET}`) throw new HttpError(404, "route", "Niet gevonden.");
   await pruneAttempts(env).run();
   await env.DB.prepare("DELETE FROM prices WHERE day < ? OR NOT EXISTS (SELECT 1 FROM items i WHERE i.release_id = prices.release_id AND i.list = 'wants')").bind(ago(KEEP)).run();
+  await env.DB.prepare("DELETE FROM alerts WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.user_id = alerts.user_id AND i.release_id = alerts.release_id AND i.list = 'wants')").run();
   const { results } = await env.DB.prepare(
-    `SELECT release_id FROM (SELECT DISTINCT release_id FROM items WHERE list = 'wants') w
-     WHERE NOT EXISTS (SELECT 1 FROM prices p WHERE p.release_id = w.release_id AND p.day = ?)
-     ORDER BY (SELECT MAX(day) FROM prices p WHERE p.release_id = w.release_id) LIMIT 50`,
+    `SELECT release_id FROM (
+       SELECT release_id, alarm, last, ROW_NUMBER() OVER (PARTITION BY alarm ORDER BY last) AS n FROM (
+         SELECT release_id, EXISTS (SELECT 1 FROM alerts a WHERE a.release_id = w.release_id) AS alarm,
+           (SELECT MAX(day) FROM prices p WHERE p.release_id = w.release_id) AS last
+         FROM (SELECT DISTINCT release_id FROM items WHERE list = 'wants') w)
+       WHERE last IS NOT ?)
+     ORDER BY (alarm AND n <= 40) DESC, last LIMIT 50`,
   )
     .bind(ago(0))
     .all();

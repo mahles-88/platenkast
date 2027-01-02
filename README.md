@@ -10,6 +10,7 @@ Je platencollectie in de browser. Maak een account met e-mail of log in met Disc
 - Bouw je eigen kast na met één foto en zet per vak de platen erin met nog een foto. Claude leest de foto's; ze worden niet bewaard. Herkende platen worden alleen vergeleken met je eigen collectie.
 - Deel je kast in zoals thuis: sleep hoezen of hele stapels (per genre, artiest, label) naar een vak en laat de kast naar een vak of plaat bewegen. De indeling staat alleen in Platenkast, niet in de mappen van Discogs.
 
+- Zet een prijsalarm op een plaat op je wantlist: staat hij op Discogs te koop voor jouw bedrag of minder, dan zie je een melding in de app. Zonder verzendkosten, en los van de staat van de plaat.
 - Open een plaat om fragmenten van Apple Music of video's van YouTube te beluisteren. De browser zoekt daarvoor artiest en titel op bij Apple; YouTube laadt pas als je op een video klikt.
 
 ## Proberen
@@ -46,7 +47,7 @@ De oude weg werkt voorlopig ook nog: een account dat beheerder is, opent beheer 
 
 ## Testen
 
-De werkwijze met branches en live zetten staat in `CLAUDE.md`. Nieuwe dingen gaan eerst naar de branch `testing`. Die staat op https://test.platenkast.mahles.nl, met een eigen database, dus accounts en platen staan los van de echte site. Koppelen met Discogs gaat daar wel naar je echte Discogs-account. Na akkoord gaat alleen die ene functie naar `main`. De dagelijkse prijsmeting draait alleen op de echte site; op de testsite wordt gemeten als je de wantlist opent.
+De werkwijze met branches en live zetten staat in `CLAUDE.md`. Nieuwe dingen gaan eerst naar de branch `testing`. Die staat op https://test.platenkast.mahles.nl, met een eigen database, dus accounts en platen staan los van de echte site. Koppelen met Discogs gaat daar wel naar je echte Discogs-account. Na akkoord gaat alleen die ene functie naar `main`. De dagelijkse prijsmeting draait alleen op de echte site; op de testsite wordt gemeten als je de wantlist opent. Een alarm meet ook zodra je het instelt: kies een bedrag boven de huidige prijs en de melding komt meteen.
 
 De vaste controles staan in `qa/QA.md` (functies) en `qa/SAFETY.md` (veiligheid en privacy). `npm run qa` test alle functies in een browser, `npm run qa -- --live` de echte site.
 
@@ -64,6 +65,7 @@ De vaste controles staan in `qa/QA.md` (functies) en `qa/SAFETY.md` (veiligheid 
 - `src/admin.js`: beheerpagina en activiteiten (90 dagen bewaard)
 - `src/admin-login.js`: de losse login voor beheer; `public/adminhash.js` maakt de hash in de browser
 - `src/prices.js`: meet dagelijks de laagste vraagprijs op Discogs voor platen op wantlists, voor het verloop over 30 dagen en een jaar
+- `src/alerts.js`: het prijsalarm. Een melding toont alleen een bedrag dat hooguit tien minuten eerder bij Discogs is opgehaald. Platen met een alarm gaan voor in de dagelijkse meting, met hooguit 40 van de 50 plekken
 - `scripts/hosting.mjs`: verzamelt verbruik, snelheid en kosten voor het hostingdashboard
 - `migrations/`: databaseschema
 - `scripts/mock-discogs.js`: de nagebootste Discogs voor demo en tests
