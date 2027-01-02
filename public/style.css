@@ -244,8 +244,8 @@ html:has(dialog[open]) { overflow: hidden; }
 @media (max-width: 760px) {
   h1 { font-size: 2.1rem; }
   .bar { padding-block: calc(.7rem + env(safe-area-inset-top)) .4rem; }
-  .bar nav { position: fixed; inset: auto 0 0; z-index: 5; justify-content: space-around; gap: 0; padding: .5rem .25rem calc(.5rem + env(safe-area-inset-bottom)); background: var(--white); box-shadow: 0 -1px 0 var(--mid); }
-  .bar nav a { padding: .55rem .6rem; font-size: .875rem; }
+  .bar nav { position: fixed; inset: auto 0 0; z-index: 5; justify-content: space-around; gap: 0; padding: .5rem 0 calc(.5rem + env(safe-area-inset-bottom)); background: var(--white); box-shadow: 0 -1px 0 var(--mid); }
+  .bar nav a { display: grid; place-items: center; min-height: 2.75rem; padding: 0 clamp(.3rem, 1.9vw, .6rem); font-size: clamp(.8125rem, 3.6vw, .875rem); }
   #toast, #toast:popover-open { bottom: 5rem; }
   footer.legal { padding-bottom: 6rem; }
   main { padding-bottom: 2.5rem; }

@@ -41,7 +41,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | B1 | Beheer toont gebruikers en activiteit | Auto |
 | B2 | Beheer toont de waarde van collecties | Auto |
 | B3 | Gewone gebruikers komen niet in beheer | Auto |
-| S1 | Niets steekt buiten beeld op 320, 390, 768 en 1280 pixels | Auto |
+| S1 | Niets steekt buiten beeld op 320, 360, 390, 768 en 1280 pixels, ook het menu niet | Auto |
 | S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
 | S3 | Alles werkt met minder beweging ingeschakeld | Auto |
 | X1 | Geen fouten in de pagina en niets geblokkeerd door het beveiligingsbeleid (verschijnt alleen als het misgaat) | Auto |
