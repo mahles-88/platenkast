@@ -1,6 +1,6 @@
 import { HttpError, json, cookie, setCookie } from "./http.js";
 import { randomToken, sha256, checkPassword } from "./security.js";
-import { limit, ipOf } from "./auth.js";
+import { limit, ipOf, pruneAttempts } from "./auth.js";
 
 /* De beheerlogin: één wachtwoord, los van de accounts van verzamelaars. De hash staat in ADMIN_PASSWORD_HASH. */
 const SESSION_SECONDS = 60 * 60 * 8;
@@ -60,7 +60,7 @@ export async function adminLogin(request, env, body) {
   const add = async (token, kind, seconds) => env.DB.prepare("INSERT INTO admin_tokens VALUES (?, ?, ?, ?)").bind(await sha256(token), kind, version, now + seconds * 1000);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM admin_tokens WHERE expires_at < ? OR password <> ? OR id = ?").bind(now, version, await sha256(cookie(request, "beheer") ?? "")),
-    env.DB.prepare("DELETE FROM attempts WHERE key LIKE 'beheer:%' AND reset_at < ?").bind(now),
+    pruneAttempts(env),
     await add(session, "session", SESSION_SECONDS),
     ...(known ? [await add(known, "device", DEVICE_SECONDS)] : []),
   ]);
