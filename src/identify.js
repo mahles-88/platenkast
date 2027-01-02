@@ -10,7 +10,7 @@ export const PER_MONTH = 10; // foto's per gebruiker per kalendermaand
 export const TOTAL = 400; // per dag voor alle accounts samen, als rem op de kosten
 const DAY = 24 * 60;
 
-const MAX_TOKENS = 2000; // langste antwoord; bepaalt wat één foto hoogstens kost
+const MAX_TOKENS = 4000; // antwoord plus het denken, dat bij dit model niet uit kan en meetelt; bepaalt wat één foto hoogstens kost
 const USUAL = 200; // een foto kost meestal zo'n 2 dollarcent, zie usage.js
 const keyOf = (user) => `photo:${user.id}:${month()}`;
 
