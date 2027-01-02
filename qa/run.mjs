@@ -184,6 +184,32 @@ const groups = {
       await p.context().setOffline(false);
       need(await kept("Zonder bereik"), "notitie niet alsnog bewaard");
     });
+    await t.check("P7", async () => {
+      const pass = "lang genoeg wachtwoord", [a, b] = ["a", "b"].map((n) => `${n}${randomBytes(5).toString("hex")}@example.com`);
+      const q = await t.open(PHONE);
+      const notes = async () => (await t.call(q, "GET", "items")).items.map((i) => i.note ?? "");
+      const login = async (email) => { await q.fill("[name=email]", email); await q.fill("[name=password]", pass); await q.tap("button:has-text('Inloggen')"); await q.waitForSelector("nav"); };
+      for (const email of [b, a]) { await t.call(q, "POST", "signup", { email, password: pass, name: "Test" }); await t.call(q, "POST", "items", { release_id: 1001 }); }
+      await q.goto(`${t.app.url}/#/`); await q.reload();
+      await q.tap("text=Raster"); await q.locator(".crate button").first().tap(); await q.waitForSelector(".tracks li"); await t.landed(q);
+      // De sessie verloopt terwijl A typt; B logt in op hetzelfde tabblad.
+      await q.context().clearCookies();
+      await q.fill("textarea", "Van A"); await q.locator("textarea").blur();
+      await q.waitForSelector(".door"); await login(b);
+      await q.evaluate(() => { dispatchEvent(new Event("online")); document.querySelector("dialog textarea")?.dispatchEvent(new Event("change")); });
+      await q.waitForTimeout(500);
+      need(!(await notes()).join(""), "notitie van A staat bij B");
+      await q.tap("text=Raster"); await q.locator(".crate button").first().tap(); await q.waitForSelector("dialog textarea"); await t.landed(q);
+      need((await q.inputValue("dialog textarea")) === "", "B ziet de notitie van A");
+      await t.close(q);
+      // Logt A weer in, dan wordt zijn notitie alsnog bewaard.
+      await q.context().clearCookies();
+      await q.evaluate(() => { location.hash = "#/wantlist"; }); await t.call(q, "GET", "items");
+      await q.evaluate(() => document.querySelector("nav a[href='#/']")?.click());
+      await q.locator(".crate button, .caption .open").first().tap(); await q.waitForSelector(".door"); await login(a);
+      for (let i = 0; i < 20 && !(await notes()).includes("Van A"); i++) await q.waitForTimeout(100);
+      need((await notes()).includes("Van A"), "notitie van A is verloren");
+    });
     await t.check("P5", async () => { await t.close(p); await p.tap("nav >> text=Cijfers"); await p.waitForSelector("text=Je hebt 2 platen"); await p.waitForSelector("text=Draaigeschiedenis"); });
     await t.check("P4", async () => {
       await p.tap("nav >> text=Collectie");
@@ -484,11 +510,14 @@ const groups = {
     const choose = async (text) => { const [f] = await Promise.all([p.waitForEvent("filechooser"), p.tap(`button:has-text('${text}')`)]); await f.setFiles({ name: "kast.png", mimeType: "image/png", buffer: PIXEL }); };
     const placed = async () => (await t.call(p, "GET", "items")).items.filter((i) => i.section_id).length;
     const read = (artist, title, certain = true) => ({ artist, title, catno: "", certain });
+    // Bij elke fotoknop van de kast staat dat de foto naar Anthropic gaat.
+    const told = async (where) => need((await p.locator("#crate input[type=file]").count()) > 0 && /Claude van Anthropic leest de foto/.test(await p.innerText("#crate")), `uitleg over Anthropic ontbreekt: ${where}`);
     await t.check("E4", async () => {
       await p.tap(".switch >> text=Kast");
       state.reply = { rows: [3, 3] };
+      await p.waitForSelector("text=Zet je eigen kast hier neer"); await told("begin");
       await choose("Foto van je kast");
-      await p.waitForSelector("text=Klopt dit?");
+      await p.waitForSelector("text=Klopt dit?"); await told("nieuwe foto");
       await p.tap("[aria-label='Rijen: meer']");
       await p.tap("text=Dit is mijn kast");
       await p.waitForFunction(() => document.querySelectorAll(".bay button").length === 9);
@@ -498,7 +527,7 @@ const groups = {
       await p.waitForSelector(".bay-panel h2:has-text('Rij 2, vak 2')");
       state.reply = { records: [read("Miles Davis", "Kind Of Blue"), read("Alice Coltrane", "Journey In Satchidananda"), read("Nina Simone", "Pastel Blues", false), read("", "Loaded")] };
       await choose("Maak een foto");
-      await p.waitForSelector("text=2 platen erin gezet");
+      await p.waitForSelector("text=2 platen erin gezet"); await told("nog een foto");
       need((await p.locator(".hop").count()) === 0, "losse hoes blijft staan");
       need((await p.locator(".bay").nth(4).locator(".bay-spine").count()) === 2, "platen staan niet in het vak");
       await p.waitForSelector(".missing li:has-text('Loaded')");
@@ -516,9 +545,18 @@ const groups = {
       await p.waitForSelector("text=4 platen erin gezet");
       need((await placed()) === 4, "gekozen plaat niet bewaard");
       await p.tap(".bay-panel >> text=Ongedaan maken");
-      await p.waitForSelector(".bay-panel:has-text('Nog leeg')");
+      await p.waitForSelector(".bay-panel:has-text('Nog leeg')"); await told("leeg vak");
       const { items } = await t.call(p, "GET", "items");
       need((await placed()) === 0 && items.length === 4, "ongedaan maken laat platen staan");
+    });
+    await t.check("E10", async () => {
+      await p.locator(".bay button").nth(4).tap(); // vak sluiten, dan een hoes kiezen en in het vak zetten
+      await p.locator(".strip button").first().tap();
+      await p.locator(".bay button").nth(4).tap();
+      await p.waitForSelector(".tray:has-text('1 plaat in Rij 2, vak 2')");
+      await p.locator(".bay button").nth(4).tap();
+      await p.waitForSelector(".tray h2:has-text('Rij 2, vak 2')");
+      await told("gevuld vak");
     });
     delete state.reply;
   },

@@ -366,28 +366,34 @@ function amount(text) {
   return /^\d+(\.\d{1,2})?$/.test(plain) ? Number(plain) : NaN;
 }
 
-/* Notities die nog niet op de server staan, bijvoorbeeld zonder verbinding. */
+/* Notities die nog niet op de server staan, bijvoorbeeld zonder verbinding. Elk concept hoort bij één gebruiker. */
 const drafts = new Map();
 const saving = new Set();
-async function saveNote(release, text) {
-  drafts.set(release, text);
-  if (saving.has(release)) return;
-  saving.add(release);
+const who = () => me && (demo ? "voorbeeld" : me.email || `discogs:${me.discogs}`);
+const draftKey = (owner, release) => `${release} ${owner}`;
+async function saveNote(owner, release, text) {
+  const key = draftKey(owner, release);
+  drafts.set(key, { owner, release, text });
+  // Is iemand anders ingelogd, of niemand, dan wacht het concept op zijn eigenaar.
+  if (saving.has(key) || who() !== owner) return;
+  saving.add(key);
   try {
-    while (drafts.has(release)) {
-      const sent = drafts.get(release);
-      const saved = (await api("PUT", `releases/${release}/note`, { note: sent })).note;
+    while (drafts.has(key) && who() === owner) {
+      const sent = drafts.get(key);
+      const saved = (await api("PUT", `releases/${release}/note`, { note: sent.text })).note;
+      if (drafts.get(key) === sent) drafts.delete(key);
+      if (who() !== owner) return;
       for (const i of items) if (i.release_id === release) i.note = saved;
-      if (drafts.get(release) === sent) drafts.delete(release);
     }
-    toast("Notitie bewaard");
+    if (who() === owner) toast("Notitie bewaard");
   } catch (e) {
     toast(e.message);
   } finally {
-    saving.delete(release);
+    saving.delete(key);
   }
 }
-window.addEventListener("online", () => me && drafts.forEach((text, release) => saveNote(release, text)));
+const sendDrafts = () => { for (const d of [...drafts.values()]) if (d.owner === who()) saveNote(d.owner, d.release, d.text); };
+window.addEventListener("online", sendDrafts);
 
 /** Het alarm instellen, wijzigen en uitzetten bij een plaat op de wantlist. */
 function alarmForm(item, own) {
@@ -1521,10 +1527,12 @@ async function openRecord(item, source) {
       info.append(alarmForm(item, own));
     }
     const note = h("textarea", { rows: 3, maxlength: 5000, placeholder: "Waar gekocht, staat van de hoes, uitgeleend aan" });
-    note.value = drafts.get(item.release_id) ?? item.note ?? "";
-    note.addEventListener("change", () => saveNote(item.release_id, note.value));
+    const owner = who();
+    const draft = () => drafts.get(draftKey(owner, item.release_id));
+    note.value = draft()?.text ?? item.note ?? "";
+    note.addEventListener("change", () => saveNote(owner, item.release_id, note.value));
     // Mislukte het bewaren eerder, dan is verlaten van het veld een nieuwe poging.
-    note.addEventListener("blur", () => drafts.has(item.release_id) && saveNote(item.release_id, note.value));
+    note.addEventListener("blur", () => draft() && saveNote(owner, item.release_id, note.value));
     info.append(h("label", {}, "Notitie", note));
   }
   const listenTop = info.querySelector(".actions") ?? h("div", { class: "actions" });
@@ -1671,6 +1679,7 @@ async function start() {
   me = (await api("GET", "me")).user;
   alerts = [];
   if (me) await load();
+  sendDrafts();
   render();
   // De wantlist haalt de meldingen zelf op.
   if (me && route()[0] !== "wantlist") loadAlerts();
