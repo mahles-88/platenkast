@@ -41,6 +41,7 @@ label input, label textarea { font-weight: 400; }
 
 /* Navigatie */
 .bar { display: flex; align-items: center; gap: 1.6rem; padding: .7rem clamp(1rem, 4vw, 3rem); background: var(--ground); }
+.test { margin-left: .5rem; padding: .15rem .5rem; border-radius: 1rem; background: var(--accent); color: #fff; font-size: .8rem; letter-spacing: 0; vertical-align: middle; }
 .bar .brand { font-size: 1.35rem; font-weight: 700; letter-spacing: -.03em; text-decoration: none; margin-right: auto; }
 .bar nav { display: flex; gap: .3rem; }
 .bar nav a { padding: .55rem .9rem; border-radius: 2rem; text-decoration: none; font-weight: 600; }
@@ -63,6 +64,8 @@ span.cover { display: grid; place-items: center; padding: 1rem; text-align: cent
 .crate .cover { margin-bottom: .5rem; }
 .crate strong, .crate span { overflow-wrap: anywhere; }
 .crate strong { display: block; line-height: 1.2; }
+.price { display: grid; margin-top: .2rem; }
+.price:empty { display: none; }
 .buy { display: inline-block; padding: .5rem 0; font-weight: 600; text-underline-offset: .2em; }
 .buy:hover { color: var(--accent); }
 .shops { display: grid; gap: .5rem; }

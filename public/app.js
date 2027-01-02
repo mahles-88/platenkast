@@ -262,6 +262,35 @@ function shops(item) {
     marktplaats: `https://www.marktplaats.nl/q/${encodeURIComponent(words.replaceAll("/", " ")).replaceAll("%20", "+")}/`,
   };
 }
+
+/* Prijsverloop: de laagste vraagprijs op Discogs, die Platenkast zelf elke dag meet. */
+let prices = new Map();
+async function loadPrices() {
+  prices = new Map((await api("GET", "prices")).prices.map((p) => [p.release_id, p]));
+}
+/** "12% gedaald", of null zolang er geen meting van toen is. */
+function change(now, then) {
+  if (!now || !then) return null;
+  const pct = Math.round((now / then - 1) * 100);
+  return pct ? `${Math.abs(pct)}% ${pct < 0 ? "gedaald" : "gestegen"}` : "gelijk gebleven";
+}
+function priceTag(id) {
+  const p = prices.get(id);
+  if (!p) return "";
+  if (!p.lowest) return "Nu niet te koop";
+  const month = change(p.lowest, p.month);
+  return [h("b", {}, `Vanaf ${euro.format(p.lowest)}`), month && h("span", { class: "soft" }, `${month} in 30 dagen`)].filter(Boolean);
+}
+function priceTrend(id) {
+  const p = prices.get(id);
+  if (!p) return [];
+  const row = (label, then, days) => {
+    const ready = new Date(Date.parse(p.since) + days * 864e5);
+    const text = change(p.lowest, then);
+    return [h("dt", {}, label), h("dd", {}, text ? `${text}, was ${euro.format(then)}` : !p.lowest ? "Nu niet te koop" : ready > Date.now() ? `Bekend vanaf ${day.format(ready)}` : "Geen prijs bekend van toen")];
+  };
+  return [row("Afgelopen 30 dagen", p.month, 30), row("Afgelopen jaar", p.year, 365)];
+}
 const away = (href, text, props) => h("a", { href, target: "_blank", rel: "noopener noreferrer", ...props }, text);
 
 function tile(item) {
@@ -276,6 +305,7 @@ function tile(item) {
       h("span", { class: "soft" }, item.artist),
       item.rating > 0 && h("span", { class: "mini", role: "img", "aria-label": `${item.rating} van 5 sterren` }, [1, 2, 3, 4, 5].map((n) => star(n <= item.rating))),
     ),
+    item.list === "wants" && h("p", { class: "price", "data-release": item.release_id }, priceTag(item.release_id)),
     item.list === "wants" && !demo && away(shops(item).discogs, "Koop op Discogs", { class: "buy", "aria-label": `Koop ${item.title} op Discogs` }),
   );
 }
@@ -415,10 +445,25 @@ function library() {
 
 function wantlist() {
   const list = wants();
+  const crate = h("ul", { class: "crate" }, list.map(tile));
+  const draw = async () => {
+    await loadPrices();
+    for (const el of crate.querySelectorAll(".price")) el.replaceChildren(...[priceTag(Number(el.dataset.release))].flat());
+  };
+  // Meet rustig bij wat vandaag nog niet gemeten is, zolang dit scherm openstaat.
+  const follow = async () => {
+    await draw();
+    for (let done = false; !done && crate.isConnected; ) {
+      ({ done } = await api("POST", "prices"));
+      await draw();
+      if (!done) await new Promise((ok) => setTimeout(ok, 12_000));
+    }
+  };
+  if (list.length) follow().catch(() => {});
   return [
     h("div", { class: "head" }, h("div", {}, h("h1", {}, "Wantlist"), h("p", { class: "soft" }, count(list.length, "plaat", "platen")))),
     list.length
-      ? h("ul", { class: "crate" }, list.map(tile))
+      ? crate
       : h("div", { class: "empty" }, h("p", { class: "lead" }, "Kom je iets tegen dat je wilt hebben? Zoek het op en zet het op je wantlist."), h("a", { class: "btn", href: "#/toevoegen" }, "Plaat zoeken")),
   ];
 }
@@ -950,6 +995,7 @@ async function openRecord(item, source) {
   const info = h("div", { class: "info" }, h("div", { class: "top" }, h("div", {}, h("h2", {}, item.title), item.artist && h("p", { class: "artist" }, item.artist)), close));
   close.classList.add("close");
   const offer = h("p", { class: "soft" }, "Prijs ophalen");
+  const trend = h("dl", { class: "facts" }, priceTrend(item.release_id));
 
   if (inCrate) {
     if (item.list === "collection") {
@@ -1009,10 +1055,8 @@ async function openRecord(item, source) {
     } else {
       info.append(h("div", { class: "actions" }, btn("Gekocht, zet in collectie", act(async () => { await add(item.release_id, "collection"); $record.close(); }))));
       // De platen in de voorbeeldkast bestaan niet echt, dus daar valt niets te kopen.
-      if (!demo) {
-        const to = shops(item);
-        info.append(h("section", { class: "shops" }, h("h3", {}, "Kopen"), offer, h("div", { class: "actions" }, away(to.discogs, "Discogs", { class: "btn pink" }), away(to.bol, "Zoek op bol", { class: "btn quiet" }), away(to.marktplaats, "Zoek op Marktplaats", { class: "btn quiet" }))));
-      }
+      const to = shops(item);
+      info.append(h("section", { class: "shops" }, h("h3", {}, "Kopen"), offer, trend, !demo && h("div", { class: "actions" }, away(to.discogs, "Discogs", { class: "btn pink" }), away(to.bol, "Zoek op bol", { class: "btn quiet" }), away(to.marktplaats, "Zoek op Marktplaats", { class: "btn quiet" }))));
     }
     const note = h("textarea", { rows: 3, maxlength: 5000, placeholder: "Waar gekocht, staat van de hoes, uitgeleend aan" });
     note.value = item.note ?? "";
@@ -1059,6 +1103,7 @@ async function openRecord(item, source) {
     ].filter(([, v]) => v);
     if (!sleeve.isConnected) return;
     offer.textContent = r.for_sale ? `${count(r.for_sale, "exemplaar", "exemplaren")} op Discogs${r.lowest_price ? ` vanaf ${euro.format(r.lowest_price)}, zonder verzendkosten` : ""}.` : "Deze persing staat nu niet te koop op Discogs. Kijk ook bij de andere winkels.";
+    if (item.list === "wants") loadPrices().then(() => trend.replaceChildren(...priceTrend(item.release_id).flat())).catch(() => {});
     const rows = r.tracklist.map((t) => (t.type === "heading" ? h("li", { class: "heading" }, t.title) : h("li", {}, h("span", { class: "soft" }, t.position), h("span", {}, t.title), h("span", { class: "soft" }, t.duration))));
     const tracks = h("ol", { class: "tracks" }, rows);
     const listening = h("div", { class: "listen" });
@@ -1137,7 +1182,7 @@ function render() {
   const [heading, screen] = beheer ? ["Beheer", adminScreen] : SCREENS[current];
   document.title = `${heading} | Platenkast`;
   $app.replaceChildren(
-    h("header", { class: "bar" }, h("a", { class: "brand", href: "#/" }, "Platenkast"), h("nav", { "aria-label": "Hoofdmenu" }, Object.entries(SCREENS).map(([key, [text]]) => h("a", { href: `#/${key}`, "aria-current": key === current && "page" }, text)))),
+    h("header", { class: "bar" }, h("a", { class: "brand", href: "#/" }, "Platenkast", location.hostname.startsWith("test.") && h("span", { class: "test" }, "Test")), h("nav", { "aria-label": "Hoofdmenu" }, Object.entries(SCREENS).map(([key, [text]]) => h("a", { href: `#/${key}`, "aria-current": key === current && "page" }, text)))),
     h("main", {}, h("p", { id: "sync", class: "notice", role: "status", hidden: !syncing }, syncing ?? ""), demo && h("p", { class: "soft" }, "Voorbeeldkast, er wordt niets bewaard."), screen()),
     h("footer", { class: "legal" }, h("p", {}, "Gegevens geleverd door Discogs. ", LEGAL)),
   );

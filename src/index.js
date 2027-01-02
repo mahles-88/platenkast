@@ -1,3 +1,4 @@
+import { dailyPrices, listPrices, refreshPrices } from "./prices.js";
 import { HttpError, json, setCookie } from "./http.js";
 import { decrypt } from "./security.js";
 import * as auth from "./auth.js";
@@ -27,6 +28,8 @@ async function route(request, env) {
   if (at === "POST login") return auth.login(request, env, body);
   if (at === "POST logout") return auth.logout(request, env);
 
+  if (at === "GET cron") return dailyPrices(env, request);
+
   const user = await auth.currentUser(request, env);
   if (at === "GET me" && user) await seen(env, user);
   if (at === "GET me")
@@ -49,6 +52,8 @@ async function route(request, env) {
     case "PUT releases/:id/note": return lib.saveNote(env, user, id, body);
     case "POST releases/:id/plays": return lib.addPlay(env, user, id);
     case "DELETE releases/:id/plays": return lib.undoPlay(env, user, id);
+    case "GET prices": return listPrices(env, user);
+    case "POST prices": return refreshPrices(env, user);
     case "GET plays": return lib.listPlays(env, user);
     case "GET export": await log(env, user.id, "export"); return lib.exportCsv(env, user);
     case "GET value": linked(); return json(await lib.value(env, user));

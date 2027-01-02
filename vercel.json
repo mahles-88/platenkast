@@ -4,11 +4,13 @@
   "outputDirectory": "public",
   "regions": ["fra1"],
   "functions": { "api/index.js": { "maxDuration": 60 } },
+  "crons": [{ "path": "/api/cron", "schedule": "17 4 * * *" }],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
     { "source": "/auth/(.*)", "destination": "/api" }
   ],
   "headers": [
+    { "source": "/(.*)", "has": [{ "type": "host", "value": "test.platenkast.mahles.nl" }], "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] },
     { "source": "/", "headers": [{ "key": "Cache-Control", "value": "no-store" }] },
     {
       "source": "/(.*)",

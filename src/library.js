@@ -1,5 +1,6 @@
 import { HttpError, json } from "./http.js";
 import { client, toItem } from "./discogs.js";
+import { record } from "./prices.js";
 import { log } from "./admin.js";
 
 const COLUMNS = ["artist", "title", "year", "format", "label", "catno", "genres", "styles", "thumb", "cover"];
@@ -46,7 +47,8 @@ export async function addItem(env, user, body) {
     const has = await env.DB.prepare("SELECT 1 FROM items WHERE user_id = ? AND release_id = ? AND list = 'wants'").bind(user.id, id).first();
     if (has) throw new HttpError(409, "exists", "Deze plaat staat al op je wantlist.");
   }
-  const item = toItem(await api.release(id));
+  const found = await api.release(id);
+  const item = toItem(found);
 
   let instance = null;
   if (user.discogs_id) {
@@ -61,6 +63,7 @@ export async function addItem(env, user, body) {
     .bind(row.id, user.id, list, id, instance, instance ? 1 : null, user.discogs_id ? 1 : 0, syncRun(user), Date.now(), ...COLUMNS.map((c) => row[c]))
     .run();
 
+  if (list === "wants") await record(env, id, found);
   // Gekocht: van de wantlist af.
   if (list === "collection") {
     const want = await env.DB.prepare("SELECT * FROM items WHERE user_id = ? AND release_id = ? AND list = 'wants'").bind(user.id, id).first();
@@ -150,6 +153,7 @@ export async function search(env, user, params) {
 
 export async function release(env, user, id) {
   const r = await (await client(env, user)).release(releaseId(id));
+  await record(env, r.id, r);
   return json({
     ...toItem(r),
     country: r.country,

@@ -2,9 +2,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { openDb } from "../src/db.js";
 
+// Alleen de echte site en de testomgeving hebben een database.
+const hasDb = process.env.VERCEL_ENV === "production" || process.env.VERCEL_GIT_COMMIT_REF === "testing";
 const url = process.env.TURSO_DATABASE_URL;
-if (process.argv.includes("--deploy") && process.env.VERCEL_ENV !== "production") {
-  console.log("Geen productie: migraties overgeslagen.");
+if (process.argv.includes("--deploy") && !hasDb) {
+  console.log("Geen productie of testomgeving: migraties overgeslagen.");
 } else if (!url) {
   console.warn("TURSO_DATABASE_URL ontbreekt: migraties overgeslagen.");
 } else {

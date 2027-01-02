@@ -27,6 +27,10 @@ Tests: `npm test`. Lokaal met de echte Discogs: kopieer `.env.example` naar `.en
 5. Zet `ADMIN_CODE_HASH`: de SHA-256 van een lange willekeurige code. Open ingelogd `/#/beheer/CODE` om beheerder te worden. Dat kan één keer.
 6. Deploy. De build voert de migraties uit.
 
+## Testen
+
+Nieuwe dingen gaan eerst naar de branch `testing`. Die staat op https://test.platenkast.mahles.nl, met een eigen database, dus accounts en platen staan los van de echte site. Koppelen met Discogs gaat daar wel naar je echte Discogs-account. Na akkoord gaat `testing` naar `main`. De dagelijkse prijsmeting draait alleen op de echte site; op de testsite wordt gemeten als je de wantlist opent.
+
 ## Opbouw
 
 - `api/index.js`: de Vercel-functie, met de code in `src/`
@@ -34,6 +38,7 @@ Tests: `npm test`. Lokaal met de echte Discogs: kopieer `.env.example` naar `.en
 - `public/previews.js`: zoekt fragmenten bij Apple, vanuit de browser van de bezoeker
 - `public/shelf.js`: het 3D-schap, met CSS-transforms op gewoon horizontaal scrollen
 - `src/admin.js`: beheerpagina en activiteiten (90 dagen bewaard)
+- `src/prices.js`: meet dagelijks de laagste vraagprijs op Discogs voor platen op wantlists, voor het verloop over 30 dagen en een jaar
 - `migrations/`: databaseschema
 - `scripts/mock-discogs.js`: de nagebootste Discogs voor demo en tests
 

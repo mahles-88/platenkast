@@ -61,6 +61,8 @@ export function createDemo() {
     const at = `${method} ${area}${action ? "/" + action : ""}`;
     const release = catalog.find((r) => r.release_id === Number(id ?? body.release_id));
     if (at === "GET items") return { items: items.map(withPlays).sort((a, b) => b.added_at - a.added_at) };
+    if (at === "GET prices") return { prices: items.filter((i) => i.list === "wants").map((i, n) => ({ release_id: i.release_id, lowest: [18.5, 32, 24][n % 3], for_sale: 6 + n, month: [21, 29.5, 24][n % 3], year: [15, 41, null][n % 3], since: "2026-06-01" })) };
+    if (at === "POST prices") return { done: true };
     if (at === "GET plays") return { plays: [...plays].sort((a, b) => b.played_at - a.played_at) };
     if (at === "GET search") {
       const words = (url.searchParams.get("q") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
