@@ -97,7 +97,7 @@ const total = (rows) => rows.reduce((n, r) => n + r, 0);
 export function createCabinetView({ h, btn, act, toast, api, count, cover, load, still, shrink, me, demo, sections, cabinet, collection, matches, goTo }) {
   let chosen = null; // id van het vak
   let editing = null; // vorm die nog niet bewaard is
-  let job = null; // laatste foto van een vak: { section, state, added, before, already, doubt, missing }
+  let job = null; // laatste foto van een vak: { section, state, added, before, already, doubt, missing, made, pick }
   let host = null;
 
   const inSection = (id) => collection().filter((i) => i.section_id === id).sort((a, b) => a.artist.localeCompare(b.artist, "nl") || (a.year ?? 0) - (b.year ?? 0));
@@ -194,7 +194,7 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
 
   async function shootSection(section, file) {
     if (job?.state === "reading") return toast("De vorige foto wordt nog gelezen");
-    const mine = (job = { section, state: "reading", added: [], before: new Map(), already: 0, doubt: [], missing: [] });
+    const mine = (job = { section, state: "reading", added: [], before: new Map(), already: 0, doubt: [], missing: [], made: [], pick: null });
     redraw();
     try {
       const data = await api("POST", `sections/${section}/photo`, { image: await readable(file) });
@@ -216,8 +216,9 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
 
   const undo = act(async () => {
     const back = new Map();
-    for (const [id, old] of job.before) back.set(old, [...(back.get(old) ?? []), id]);
+    for (const [id, old] of job.before) if (!job.made.includes(id)) back.set(old, [...(back.get(old) ?? []), id]);
     for (const [section, items] of back) await api("PUT", "placements", { section, items });
+    for (const id of job.made) await api("DELETE", `items/${id}`);
     job = null;
     await load();
     draw();
@@ -236,7 +237,40 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
         await arrive(job.section, [i.id]);
         redraw();
       }) }, cover(i), h("strong", {}, i.title), h("span", { class: "soft" }, [i.artist, i.catno].filter(Boolean).join(", ")))))),
-      h("div", { class: "actions" }, btn("Geen van deze", () => { job.missing.push(doubt.text); next(); draw(); }, "quiet")));
+      h("div", { class: "actions" }, btn("Geen van deze", () => { job.missing.push(doubt); next(); draw(); }, "quiet")));
+  }
+
+  /* Stap 4: wat nog niet in de collectie staat, erbij zetten en meteen in dit vak. */
+  async function addMissing(record, release) {
+    const mine = job;
+    const { id } = await api("POST", "items", { release_id: release.release_id, list: "collection" });
+    mine.made.push(id);
+    mine.missing = mine.missing.filter((m) => m !== record);
+    mine.pick = null;
+    await load();
+    await put(mine.section, [id]);
+    await arrive(mine.section, [id]);
+    redraw();
+  }
+  async function lookUp(record) {
+    const mine = job;
+    const { results, exact } = await api("GET", `find?${new URLSearchParams({ artist: record.artist, title: record.title, catno: record.catno })}`);
+    if (job !== mine) return;
+    if (exact) return addMissing(record, results[0]);
+    mine.pick = { record, results };
+    redraw();
+    host.querySelector(".choices button")?.focus({ preventScroll: true });
+  }
+  function missingList(mine) {
+    const row = (m) => {
+      const pick = mine.pick?.record === m ? mine.pick : null;
+      return h("li", {},
+        h("div", { class: "missing-row" }, h("span", {}, m.text), pick ? btn("Sluiten", () => { mine.pick = null; draw(); }, "quiet") : h("button", { type: "button", class: "btn quiet", "aria-label": `${m.text} toevoegen`, onclick: act(() => lookUp(m)) }, "Toevoegen")),
+        pick && (pick.results.length
+          ? [h("p", { class: "soft" }, "Welke uitgave is het?"), h("ul", { class: "crate small choices" }, pick.results.map((r) => h("li", {}, h("button", { type: "button", onclick: act(() => addMissing(m, r)) }, cover(r), h("strong", {}, r.title), h("span", { class: "soft" }, [r.year, r.country, r.label, r.catno].filter(Boolean).join(", "))))))]
+          : h("p", { class: "soft" }, "Niet gevonden op Discogs. Zoek hem zelf bij Toevoegen.")));
+    };
+    return h("section", { class: "missing" }, h("h3", {}, "Nog niet in je collectie"), me().discogs && h("p", { class: "soft" }, "Toevoegen zet de plaat ook in je collectie op Discogs."), h("ul", {}, mine.missing.map(row)));
   }
 
   function panel(section) {
@@ -256,7 +290,7 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
     const result = mine && [
       h("p", { class: "lead", role: "status" }, mine.added.length ? `${count(mine.added.length, "plaat", "platen")} erin gezet.` : mine.already ? "Geen nieuwe platen." : mine.doubt.length ? "Kijk even mee." : "Geen platen herkend. Kom dichterbij en zorg voor goed licht.", mine.already > 0 && ` ${count(mine.already, "stond", "stonden")} er al.`),
       mine.doubt.length > 0 && question(mine.doubt[0]),
-      mine.missing.length > 0 && h("details", {}, h("summary", {}, `${count(mine.missing.length, "plaat", "platen")} niet gevonden in je collectie`), h("ul", {}, mine.missing.map((m) => h("li", {}, m)))),
+      mine.missing.length > 0 && missingList(mine),
     ];
     return h("div", { class: "bay-panel" }, head, result,
       h("div", { class: "actions" },

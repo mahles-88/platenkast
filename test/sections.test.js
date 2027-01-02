@@ -212,7 +212,16 @@ test("foto's van de kast en van een vak", async () => {
   state.reply = { records: [read("Miles Davis", "Kind of Blue"), read("NINA SIMONE", "Pastel Blues"), read("Sun Ra", "Lanquidity")] };
   const hit = await b.api("POST", `sections/${sections[0].id}/photo`, { image });
   assert.equal(hit.sure.length, 1);
-  assert.deepEqual([hit.already, hit.doubt, hit.missing], [[nina], [], ["Sun Ra, Lanquidity"]]);
+  assert.deepEqual([hit.already, hit.doubt, hit.missing.map((m) => m.text)], [[nina], [], ["Sun Ra, Lanquidity"]]);
+
+  // Toevoegen: het nummer op de rug wijst één persing aan, anders kiest de gebruiker.
+  const find = (q) => b.api("GET", `find?${new URLSearchParams(q)}`);
+  const exact = await find({ artist: "Velvet Underground", title: "Loaded", catno: "DEMO-119" });
+  assert.deepEqual([exact.exact, exact.results.map((r) => r.release_id)], [true, [1020]]);
+  const open = await find({ artist: "", title: "Loaded", catno: "" });
+  assert.deepEqual([open.exact, open.results[0].release_id], [false, 1020]);
+  assert.equal((await find({ artist: "", title: "Loaded", catno: "DEMO 101" })).exact, false); // nummer van een andere plaat
+  assert.deepEqual((await find({ artist: "", title: "" })).results, []);
 
   // Andermans vak bestaat niet, en een storing kost geen foto.
   const other = browser();
@@ -243,7 +252,7 @@ test("ruggen vergelijken met de eigen collectie", () => {
   // Accenten, leesfouten en een vergeten artiest.
   assert.deepEqual(go(read("BJORK", "DEBUT"), read("Boards of Canda", "Music Has the Right to Childen"), read("", "Diamond Life")).sure.sort(), ["c", "d", "f"]);
   // Zelfde artiest, ander album: niet in de kast.
-  assert.deepEqual(go(read("Miles Davis", "Sketches Of Spain")).missing, ["Miles Davis, Sketches Of Spain"]);
+  assert.deepEqual(go(read("Miles Davis", "Sketches Of Spain")).missing.map((m) => m.text), ["Miles Davis, Sketches Of Spain"]);
   // Geraden of alleen de artiest gelezen: vragen.
   assert.deepEqual(go(read("Sade", "Diamond Life", "", false)).doubt[0].options, ["d"]);
   assert.deepEqual(go(read("Miles Davis", "")).doubt[0].options, ["e"]);

@@ -13,6 +13,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | A3 | Inloggen met Discogs haalt collectie en wantlist binnen | Auto |
 | A4 | CSV-download bevat alle platen | Auto |
 | A5 | Account verwijderen; daarna kun je niet meer inloggen | Auto |
+| A6 | Account vertelt dat IP-adressen kort worden bewaard en wat Apple te zien krijgt | Auto |
 | K1 | Vegen schuift door de kast en opent niets per ongeluk | Auto |
 | K2 | Eerste tik draait de plaat, tweede tik opent hem | Auto |
 | K3 | De hoes vliegt uit de kast en netjes terug | Auto |
@@ -31,6 +32,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | C2 | Een andere persing wordt als andere persing gemeld | Auto |
 | C3 | Plaat die je niet hebt: direct toevoegen | Auto |
 | C4 | Zonder cameratoestemming een duidelijke melding | Auto |
+| Z4 | Elke scan telt mee in het verbruik van Claude, ook een mislukte | `npm test` |
 | W1 | Kooplink naar de juiste persing, met prijs | Auto |
 | W2 | Kopen-blok met winkels en prijsverloop over 30 dagen en een jaar | Auto |
 | W3 | Gekocht verhuist de plaat van wantlist naar collectie | Auto |
@@ -51,9 +53,10 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | E2 | Zoeken beweegt de kast naar de plaat en noemt het vak | Auto |
 | E3 | Vak maken en een hele groep platen erin zetten | Auto |
 | E4 | Foto van de kast geeft een voorstel; aanpassen en bewaren werkt | Auto |
-| E5 | Foto van een vak zet herkende platen erin en noemt wat niet gevonden is | Auto |
+| E5 | Foto van een vak zet herkende platen erin en noemt wat niet in je collectie staat | Auto |
 | E6 | Bij twijfel kies je zelf; ongedaan maken zet alles terug | Auto |
-| E7 | Een heel lange vaknaam past op de telefoon | Auto |
+| E7 | Een ontbrekende plaat van de foto toevoegen; hij komt meteen in het vak | Auto |
+| E8 | Een heel lange vaknaam past op de telefoon | Auto |
 | S1 | Niets steekt buiten beeld op 320, 390, 768 en 1280 pixels | Auto |
 | S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
 | S3 | Alles werkt met minder beweging ingeschakeld | Auto |

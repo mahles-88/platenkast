@@ -50,6 +50,7 @@ De vaste controles staan in `qa/QA.md` (functies) en `qa/SAFETY.md` (veiligheid 
 - `src/admin.js`: beheerpagina en activiteiten (90 dagen bewaard)
 - `src/prices.js`: meet dagelijks de laagste vraagprijs op Discogs voor platen op wantlists, voor het verloop over 30 dagen en een jaar
 - `src/alerts.js`: het prijsalarm. Een melding toont alleen een bedrag dat hooguit tien minuten eerder bij Discogs is opgehaald. Platen met een alarm gaan voor in de dagelijkse meting, met hooguit 40 van de 50 plekken
+- `scripts/hosting.mjs`: verzamelt verbruik, snelheid en kosten voor het hostingdashboard
 - `migrations/`: databaseschema
 - `scripts/mock-discogs.js`: de nagebootste Discogs voor demo en tests
 
