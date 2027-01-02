@@ -7,10 +7,10 @@ import { toResult } from "./library.js";
 import { countClaude } from "./usage.js";
 
 export const PER_MONTH = 10; // foto's per gebruiker per kalendermaand
-const TOTAL = 400; // per dag voor alle accounts samen, als rem op de kosten
+export const TOTAL = 400; // per dag voor alle accounts samen, als rem op de kosten
 const DAY = 24 * 60;
 
-const month = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" }).slice(0, 7);
+export const month = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" }).slice(0, 7);
 const keyOf = (user) => `photo:${user.id}:${month()}`;
 
 export async function photosLeft(env, user) {
@@ -40,17 +40,18 @@ Geef maximaal drie mogelijkheden, de waarschijnlijkste eerst. Geef er één als 
 Schrijf artiest en titel zoals ze op Discogs staan. Vul catalogusnummer en barcode alleen in als je ze op de foto kunt lezen; laat ze anders leeg.
 Staat er geen muziekuitgave op de foto, of is er niets te herkennen, geef dan een lege lijst.`;
 
-async function look(env, image) {
-  const claude = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL || undefined, timeout: 25_000, maxRetries: 1 });
+/** Laat Claude een foto lezen en geeft het antwoord in de vorm van `format`. */
+export async function readPhoto(env, image, prompt, format, { max_tokens = 4000, timeout = 25_000, maxRetries = 1 } = {}) {
+  const claude = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL || undefined, timeout, maxRetries });
   let res;
   try {
     res = await claude.beta.messages.create({
       model: "claude-opus-5-6",
-      max_tokens: 4000,
+      max_tokens,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort: "low", format: FORMAT },
-      messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: image } }, { type: "text", text: PROMPT }] }],
+      output_config: { effort: "low", format },
+      messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: image } }, { type: "text", text: prompt }] }],
     });
   } catch (e) {
     console.error("identify", e.status, e.type ?? e.name);
@@ -63,15 +64,24 @@ async function look(env, image) {
     console.error("identify", res.stop_reason);
     throw new HttpError(502, "identify_failed", "De foto is niet herkend. Probeer het opnieuw of zoek op artiest of titel.");
   }
-  const { guesses } = JSON.parse(res.content.findLast((b) => b.type === "text").text);
+  return JSON.parse(res.content.findLast((b) => b.type === "text").text);
+}
+
+export function checkPhoto(env, body) {
+  if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, "not_configured", "Zoeken met een foto is nog niet ingesteld op deze server.");
+  const image = String(body.image ?? "");
+  if (image.length > 3_000_000 || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(image)) throw new HttpError(400, "photo", "Deze foto kan niet worden gelezen. Maak een nieuwe.");
+  return image;
+}
+
+async function look(env, image) {
+  const { guesses } = await readPhoto(env, image, PROMPT, FORMAT);
   return guesses.slice(0, 3).map((g) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v.trim().slice(0, 150)])));
 }
 
 /** Leest een foto van een hoes en zoekt de mogelijke uitgaven op Discogs. De foto wordt niet bewaard. */
 export async function identify(env, user, body) {
-  if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, "not_configured", "Zoeken met een foto is nog niet ingesteld op deze server.");
-  const image = String(body.image ?? "");
-  if (image.length > 3_000_000 || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(image)) throw new HttpError(400, "photo", "Deze foto kan niet worden gelezen. Maak een nieuwe.");
+  const image = checkPhoto(env, body);
   const key = keyOf(user);
   await limit(env, key, PER_MONTH, 32 * DAY, `Je hebt je ${PER_MONTH} foto's voor deze maand gebruikt. Op de 1e kun je weer verder; zoek tot dan op artiest of titel.`);
   let guesses;

@@ -54,6 +54,7 @@ export function createShelf({ items, start = 0, label, onOpen, onActive }) {
   let bounds = null;
   let held = -1; // deze plaat blijft open zolang de pop-up er is
   let waiting = null;
+  let aimed = -1; // deze plaat draait open zodra de rij daar stilligt
   const lean = { x: 0, y: 0, flat: 0 };
   const lifts = new Map(); // index -> { space, turn: { amount: 0..1, speed }, side: -1 | 1, nudge, left, right }
 
@@ -270,9 +271,16 @@ export function createShelf({ items, start = 0, label, onOpen, onActive }) {
   // Tijdens het bladeren draait er niets; pas als de rij stilligt telt de muis weer.
   const settled = () => {
     scrolling = false;
+    if (aimed >= 0 && aimed === clamp(Math.round(position())) && Math.abs(aimed - position()) < 0.02) {
+      bounds = scene.getBoundingClientRect();
+      mouse = { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2, tap: true };
+      aimed = -1;
+    }
     request();
     snap();
   };
+  // Wie zelf gaat bladeren, wint van een beweging die nog onderweg is.
+  for (const type of ["touchstart", "pointerdown", "wheel", "keydown"]) root.addEventListener(type, () => { aimed = -1; }, { passive: true });
   root.addEventListener("scroll", () => {
     scrolling = true;
     if (mouse?.tap) mouse = null;
@@ -374,6 +382,21 @@ export function createShelf({ items, start = 0, label, onOpen, onActive }) {
     }
   });
 
+  /** Bladert naar plaat i; bij grote afstanden alleen het laatste stuk zichtbaar. */
+  function spinTo(i) {
+    if (!calm && Math.abs(i - position()) > 14) go(i + (i > position() ? -14 : 14), false);
+    go(i);
+  }
+  function seek(i) {
+    aimed = i;
+    if (!ready) return; // gaat verder zodra de maten bekend zijn
+    mouse = null;
+    follow = GLIDE;
+    spinTo(i);
+    clearTimeout(settle);
+    settle = setTimeout(settled, 170);
+  }
+
   const resize = new ResizeObserver(() => {
     if (!root.isConnected || !root.clientWidth) return;
     const keep = ready ? position() : clamp(start);
@@ -386,6 +409,7 @@ export function createShelf({ items, start = 0, label, onOpen, onActive }) {
     view = null;
     root.scrollTo({ left: keep * step, behavior: "instant" });
     request();
+    if (aimed >= 0) seek(aimed);
   });
   resize.observe(root);
 
@@ -415,11 +439,9 @@ export function createShelf({ items, start = 0, label, onOpen, onActive }) {
       shown = -1;
       request();
     },
-    /** Bladert naar plaat i; bij grote afstanden alleen het laatste stuk zichtbaar. */
-    spinTo(i) {
-      if (!calm && Math.abs(i - position()) > 14) go(i + (i > position() ? -14 : 14), false);
-      go(i);
-    },
+    spinTo,
+    /** Bladert naar plaat i en draait hem daar open, alsof je erop tikt. */
+    seek,
     destroy() {
       resize.disconnect();
       clearTimeout(settle);
