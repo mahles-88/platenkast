@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { startApp } from "../scripts/demo.js";
+import { checkPassword } from "../src/security.js";
 
 // Uit het project als het daar staat (GitHub), anders de algemene installatie.
 const load = (from) => { try { return createRequire(from)("playwright"); } catch { return null; } };
@@ -321,9 +322,83 @@ const groups = {
     });
     await t.check("B3", async () => {
       const g = await t.user(PHONE, "/#/beheer");
-      await g.waitForFunction(() => location.hash === "#/account");
-      need((await g.locator("text=Beheer openen").count()) === 0, "gewone gebruiker ziet beheer");
+      // Ook wie als verzamelaar is ingelogd, krijgt alleen het inlogscherm van beheer te zien.
+      await g.waitForSelector("text=Beheerwachtwoord");
+      need((await g.locator(".people").count()) === 0, "gewone gebruiker ziet beheer");
+      await g.goto(`${t.app.url}/#/account`);
+      await g.waitForSelector("text=Je gegevens");
+      need((await g.locator("text=Beheer openen").count()) === 0, "gewone gebruiker ziet de knop naar beheer");
       for (const at of ["admin", "admin/users", "admin/events"]) need((await t.call(g, "GET", at)).status >= 400, `${at} is open voor iedereen`);
+    });
+    const a = await t.open(PHONE, "/#/beheer");
+    const enter = async (word) => { await a.fill("[name=password]", word); await a.tap("button:has-text('Inloggen')"); };
+    await t.check("B4", async () => {
+      await enter("helemaal verkeerd");
+      await a.waitForFunction(() => document.querySelector(".error")?.textContent);
+      need((await a.locator(".people").count()) === 0, "beheer opent met een fout wachtwoord");
+      await enter("demo-beheerwachtwoord");
+      await a.waitForSelector(".people button"); await a.waitForSelector(".feed li");
+      need((await a.locator("nav").count()) === 0, "de platenkast is zichtbaar in beheer");
+      const over = await a.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      need(over <= 0, `beheer is ${over}px te breed`);
+      await a.reload(); await a.waitForSelector(".people button");
+    });
+    await t.check("B5", async () => {
+      await a.goto(`${t.app.url}/#/`);
+      await a.waitForSelector(".door");
+      need((await t.call(a, "GET", "me")).user === null, "beheer logt ook in bij de platenkast");
+      need((await t.call(a, "POST", "signup", { email: "los@example.com", password: "lang genoeg wachtwoord", name: "Los" })).status === 201, "account maken lukt niet");
+      await a.goto(`${t.app.url}/#/beheer`); await a.reload();
+      await a.waitForSelector(".people button");
+      await a.tap("button:has-text('Uitloggen')");
+      await a.waitForSelector("text=Beheerwachtwoord");
+      need((await t.call(a, "GET", "me")).user?.name === "Los", "uitloggen bij beheer logt ook de verzamelaar uit");
+      need((await t.call(a, "GET", "admin/users")).status === 404, "beheer blijft open na uitloggen");
+    });
+    await t.check("B7", async () => {
+      await enter("demo-beheerwachtwoord");
+      await a.waitForSelector("text=Vorige login bij beheer");
+      await a.tap(".logins summary");
+      need((await a.locator(".logins li").count()) === 2, "niet alle logins staan in de lijst");
+      const over = await a.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      need(over <= 0, `beheer is ${over}px te breed`);
+    });
+    await t.check("B8", async () => {
+      const left = () => a.evaluate(() => /@example\.com/.test(document.body.textContent));
+      // Uitgelogd in een ander tabblad; dit tabblad komt weer in beeld.
+      need(await left(), "geen gegevens om te controleren");
+      await t.call(a, "POST", "admin/logout");
+      await a.evaluate(() => dispatchEvent(new Event("focus")));
+      await a.waitForSelector("text=Beheerwachtwoord");
+      need(!(await left()), "gegevens blijven staan na uitloggen");
+      // De tijd is om terwijl de pagina open staat.
+      await t.call(a, "POST", "admin/login", { password: "demo-beheerwachtwoord" });
+      let first = true;
+      await a.route("**/api/admin/session", async (r) => {
+        const json = first ? { access: "password", until: Date.now() + 1000 } : { access: null, until: null };
+        first = false;
+        await r.fulfill({ json });
+      });
+      await a.reload();
+      await a.waitForSelector(".people button");
+      await a.waitForSelector("text=Beheerwachtwoord");
+      need(!(await left()), "gegevens blijven staan na verlopen");
+      await a.unroute("**/api/admin/session");
+      await t.call(a, "POST", "admin/logout");
+    });
+    await t.check("B6", async () => {
+      const sent = [];
+      a.on("request", (r) => sent.push(r.url() + (r.postData() ?? "")));
+      await a.tap("text=Wachtwoord instellen of vergeten");
+      await a.tap("text=Verzin er een");
+      const word = await a.inputValue("[name=password]");
+      need(word.length >= 25, "geen sterk wachtwoord verzonnen");
+      await a.tap("text=Maak de waarde voor Vercel");
+      await a.waitForSelector("text=Zet dit in Vercel");
+      need(await checkPassword(word, await a.inputValue("textarea")), "de waarde past niet bij het wachtwoord");
+      need(!sent.some((s) => s.includes(word)) && !a.url().includes(word), "het wachtwoord verlaat de browser");
+      const over = await a.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      need(over <= 0, `instellen is ${over}px te breed`);
     });
   },
 

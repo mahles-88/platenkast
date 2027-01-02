@@ -6,16 +6,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startMock } from "./mock-discogs.js";
+import { hashPassword } from "../src/security.js";
 
 const server = fileURLToPath(new URL("dev.js", import.meta.url));
 
-export async function startApp({ port = 8787, mockPort = 8788, pageSize } = {}) {
+export async function startApp({ port = 8787, mockPort = 8788, pageSize, adminPassword = "demo-beheerwachtwoord" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "platenkast-"));
   const mock = await startMock(mockPort, { pageSize });
   const env = {
     ...process.env, PORT: port, TURSO_DATABASE_URL: `file:${join(dir, "demo.db")}`, TURSO_AUTH_TOKEN: "",
     DISCOGS_API: `http://127.0.0.1:${mockPort}`, DISCOGS_WEB: `http://127.0.0.1:${mockPort}`,
-    CRON_SECRET: "demo-cron", ADMIN_CODE_HASH: createHash("sha256").update("demo-code").digest("hex"), ANTHROPIC_API_KEY: "demo-key", ANTHROPIC_BASE_URL: `http://127.0.0.1:${mockPort}`,
+    CRON_SECRET: "demo-cron", ADMIN_PASSWORD_HASH: adminPassword ? await hashPassword(adminPassword) : "", ADMIN_CODE_HASH: createHash("sha256").update("demo-code").digest("hex"), ANTHROPIC_API_KEY: "demo-key", ANTHROPIC_BASE_URL: `http://127.0.0.1:${mockPort}`,
     DISCOGS_KEY: "demo-key", DISCOGS_SECRET: "demo-secret", TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"),
   };
   const child = spawn(process.execPath, [server], { env, stdio: ["ignore", "pipe", "pipe"] });
