@@ -29,6 +29,7 @@ Vaste controles op beveiliging en privacy van Platenkast. Dit gaat alleen over d
 | G16 | Voorwaarden van Discogs, Apple, YouTube en Anthropic: is er iets veranderd of antwoord gekomen? | voorwaarden van de diensten |
 | G17 | Sleutels: welke zijn oud of ooit gedeeld en moeten worden vervangen? | namen en datums in Vercel, nooit de waarden |
 | G18 | Er is een recente reservekopie of herstelpunt van de database | Turso |
+| G19 | Meegeleverde bestanden van anderen zijn gelijk aan het origineel op npm en hebben geen bekende lekken; `npm audit` ziet ze niet, want ze staan niet in `package.json` | `public/vendor/`, naast `npm pack` en `npm audit` van dezelfde versie |
 
 ## Regels
 
