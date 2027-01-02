@@ -33,8 +33,8 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | Z1 | Zoeken, op de wantlist zetten en aan de collectie toevoegen | Auto |
 | Z2 | Foto herkent de plaat en telt één scan af | Auto |
 | Z3 | Na 10 scans in een maand is het op | Auto |
-| Z4 | Zoeken op foto en de eigen kast kosten samen nooit meer dan het budget per gebruiker per maand; is dat op, dan staat erbij wanneer het weer kan | Auto |
 | Z4 | Elke scan telt mee in het verbruik van Claude, ook een mislukte | `npm test` |
+| Z5 | Zoeken op foto en de eigen kast kosten samen nooit meer dan het budget per gebruiker per maand; is dat op, dan staat erbij wanneer het weer kan | Auto |
 | C1 | Barcode scannen: "Deze heb je al", jouw exemplaar draait uit de kast en de camera gaat uit | Auto |
 | C2 | Een andere persing wordt als andere persing gemeld | Auto |
 | C3 | Plaat die je niet hebt: direct toevoegen | Auto |

@@ -9,7 +9,7 @@ import { checkSection } from "./sections.js";
 
 /* De kast indelen met foto's: één van de hele kast voor de vorm, en daarna één per vak voor de platen. */
 export const SHELF_PER_MONTH = 40; // eigen tegoed, los van zoeken met een foto
-const MAX_TOKENS = 4000; // ruim genoeg voor 100 platen in één vak; bepaalt wat één foto hoogstens kost
+const MAX_TOKENS = 6000; // zo'n 2000 voor 100 platen, de rest voor het denken dat meetelt; bepaalt wat één foto hoogstens kost
 const USUAL = 600; // een foto van een vol vak kost naar schatting zo'n 6 dollarcent, zie usage.js
 const DAY = 24 * 60;
 const keyOf = (user) => `shelf:${user.id}:${month()}`;

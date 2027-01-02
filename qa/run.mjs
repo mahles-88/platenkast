@@ -244,7 +244,7 @@ const groups = {
       const r = await t.call(p, "POST", "identify", { image: "/9j/AAAA" });
       need(r.status === 429, `elfde scan gaf ${r.status}`);
     });
-    await t.check("Z4", async () => {
+    await t.check("Z5", async () => {
       const q = await t.user(PHONE, "/#/toevoegen");
       t.app.mock.state.usage = { input_tokens: 6000, output_tokens: 2000 }; // zo duur als het kan
       try {
