@@ -1,0 +1,49 @@
+name: QA
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: qa-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  test:
+    name: Alle functies
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: npm run qa
+        env: { QA_SHOTS: qa-beelden }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: qa-beelden, path: qa-beelden, if-no-files-found: ignore }
+  live:
+    name: Echte site na livegang
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci && npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Wacht tot deze versie online staat
+        run: |
+          for i in $(seq 40); do
+            curl -s https://platenkast.mahles.nl/versie.txt | grep -qx "$GITHUB_SHA" && exit 0
+            sleep 6
+          done
+          echo "Deze versie staat na 4 minuten nog niet online"; exit 1
+      - run: npm run qa -- --live
+        env: { QA_SHOTS: qa-beelden }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: qa-beelden, path: qa-beelden, if-no-files-found: ignore }
