@@ -210,6 +210,39 @@ const groups = {
     });
   },
 
+  // De camera is hier een getekende barcode; de scanner leest hem echt.
+  async winkel(t) {
+    const p = await t.user(PHONE, "/#/toevoegen", [[1011]]);
+    const scan = async (code) => {
+      await p.goto(`${t.app.url}/#/toevoegen`);
+      await p.reload();
+      await p.evaluate((digits) => {
+        const L = "0001101 0011001 0010011 0111101 0100011 0110001 0101111 0111011 0110111 0001011".split(" ");
+        const inv = (s) => [...s].map((c) => 1 - c).join("");
+        const G = L.map((s) => [...inv(s)].reverse().join("")), R = L.map(inv);
+        const order = "LLLLLL LLGLGG LLGGLG LLGGGL LGLLGG LGGLLG LGGGLL LGLGLG LGLGGL LGGLGL".split(" ")[digits[0]];
+        const bits = `101${[...order].map((k, i) => (k === "L" ? L : G)[digits[i + 1]]).join("")}01010${[...digits.slice(7)].map((d) => R[d]).join("")}101`;
+        const c = Object.assign(document.createElement("canvas"), { width: 720, height: 1280 }), pen = c.getContext("2d");
+        const paint = () => { pen.fillStyle = "#ddd"; pen.fillRect(0, 0, 720, 1280); pen.fillStyle = "#222"; [...bits].forEach((b, i) => b === "1" && pen.fillRect(170 + i * 4, 540, 4, 200)); };
+        setInterval(paint, 60);
+        navigator.mediaDevices.getUserMedia = async () => (window.stream = c.captureStream(15));
+      }, code.padStart(13, "0"));
+      await p.tap("text=Scan een barcode");
+      await p.waitForSelector(".verdict");
+      need(await p.evaluate(() => stream.getTracks().every((x) => x.readyState === "ended")), "camera blijft aan");
+      return p.innerText(".verdict h2");
+    };
+    const says = async (code, text) => { const got = await scan(code); need(got === text, `oordeel: ${got}`); };
+    await t.check("C1", async () => { await says("8712345100100", "Deze heb je al"); await p.waitForFunction(() => [...document.querySelectorAll(".verdict .shelf-box")].some((e) => Number(e.style.getPropertyValue("--lift")) > 0.95)); });
+    await t.check("C2", () => says("712345678904", "Je hebt een andere persing"));
+    await t.check("C3", async () => { await says("8712345200022", "Deze heb je nog niet"); await p.locator(".results >> text=Toevoegen").tap(); await p.waitForSelector(".verdict:has-text('Deze heb je al')"); });
+    await t.check("C4", async () => {
+      await p.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("", "NotAllowedError"); }; });
+      await p.tap("text=Scan de volgende");
+      await p.waitForSelector("text=Platenkast mag de camera niet gebruiken");
+    });
+  },
+
   async wantlist(t) {
     const p = await t.user(PHONE, "/#/wantlist", [[1003, "wants"], [1005, "wants"]]);
     await t.check("W1", async () => {

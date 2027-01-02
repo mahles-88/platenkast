@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { startApp } from "../scripts/demo.js";
+import { judge } from "../public/match.js";
 
 let app;
 before(async () => { app = await startApp({ port: 8797, mockPort: 8798, pageSize: 5 }); });
@@ -211,4 +212,26 @@ test("beheer is alleen voor de beheerder", async () => {
 
   await guest.api("DELETE", "account");
   assert.deepEqual((await boss.api("GET", `admin/events?user=${u.id}`)).events, []);
+});
+
+test("winkelcheck: barcode, andere persing en master-nummer", async () => {
+  const b = browser();
+  await b.signup("winkel@b.nl");
+  await b.api("POST", "items", { release_id: 1011 });
+  const [mine] = await b.items();
+  assert.equal(mine.master_id, 5011);
+  const check = async (q) => judge((await b.api("GET", `search?q=${q}`)).results, await b.items(), true)?.title;
+  assert.equal(await check("8712345100100"), "Deze heb je al");
+  assert.equal(await check("712345678904"), "Je hebt een andere persing");
+  assert.equal(await check("0712345678904"), "Je hebt een andere persing"); // met de nul die een scanner ervoor zet
+  assert.equal(await check("8712345200022"), "Deze heb je nog niet");
+  assert.equal(await check("4006381333931"), undefined); // onbekend op Discogs: geen oordeel
+  await b.api("POST", "items", { release_id: 1003 });
+  assert.equal(await check("8712345200022"), "Lijkt op een plaat die je hebt");
+
+  // Ook platen die via synchroniseren binnenkomen krijgen het nummer.
+  await b.go("GET", await b.startOauth());
+  await b.sync();
+  assert.ok((await b.items()).filter((i) => i.on_discogs).every((i) => i.master_id > 5000));
+  await b.api("DELETE", "account");
 });
