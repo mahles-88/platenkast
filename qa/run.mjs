@@ -501,7 +501,7 @@ const groups = {
       const d = await t.call(p, "GET", "items");
       need(d.items.length === 1 && !d.items[0].section_id && d.sections.length === 0 && d.cabinet.length === 0, "gegevens van het andere account gewijzigd");
     };
-    await t.check("A6", async () => {
+    await t.check("A9", async () => {
       await fresh();
       await p.tap(".strip button"); await p.locator(".bay button").first().tap();
       await p.waitForSelector(".tray:has-text('1 plaat in Rij 1, vak 1')");
@@ -547,6 +547,11 @@ const groups = {
       }
     }));
     await t.check("S1", async () => need(!bad.length, `te breed: ${bad.join(", ")}`));
+    await t.check("S5", async () => {
+      const p = await t.user({ viewport: { width: 320, height: 700 } }, "/#/", [[1001]]);
+      const lines = await p.locator("h1").evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
+      need(lines === 1, `kop staat op ${lines} regels`);
+    });
     await t.check("S2", async () => need(!unnamed.length, `zonder naam: ${[...new Set(unnamed)].join(" ")}`));
     await t.check("S3", async () => {
       const p = await t.open({ ...PHONE, reducedMotion: "reduce" }, "/#/voorbeeld");

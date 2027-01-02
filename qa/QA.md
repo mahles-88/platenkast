@@ -14,7 +14,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | A4 | CSV-download bevat alle platen | Auto |
 | A5 | Account verwijderen; daarna kun je niet meer inloggen | Auto |
 | A6 | Account vertelt dat IP-adressen kort worden bewaard en wat Apple te zien krijgt | Auto |
-| A6 | Na een andere login in hetzelfde tabblad begint alles leeg | Auto |
+| A9 | Na een andere login in hetzelfde tabblad begint alles leeg | Auto |
 | A7 | Idem met een half aangepaste kast | Auto |
 | A8 | Idem terwijl er nog een foto wordt gelezen | Auto |
 | K1 | Vegen schuift door de kast en opent niets per ongeluk | Auto |
@@ -60,6 +60,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | E10 | Bij elke fotoknop van de kast staat dat Claude van Anthropic de foto leest | Auto |
 | S1 | Niets steekt buiten beeld op 320, 390, 768 en 1280 pixels | Auto |
 | S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
+| S5 | De kop van de collectie breekt niet af op een smalle telefoon | Auto |
 | S3 | Alles werkt met minder beweging ingeschakeld | Auto |
 | X1 | Geen fouten in de pagina en niets geblokkeerd door het beveiligingsbeleid (verschijnt alleen als het misgaat) | Auto |
 | O1 | Echte site is bereikbaar, met de juiste beveiligingsregels | Auto live |

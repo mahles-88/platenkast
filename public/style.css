@@ -389,4 +389,6 @@ html:has(dialog[open]) { overflow: hidden; }
   .poster { gap: .5rem; padding-bottom: .5rem; }
   .poster .shelf { height: 34vh; }
 }
+/* Smalle telefoons: de keuze Kast, Schap of Raster onder de kop */
+@media (max-width: 359px) { .head:has(.switch) { flex-wrap: wrap; gap: .5rem 1rem; } }
 @media (prefers-reduced-motion: reduce) { .disc, .jump button, .cabinet-body, .spines { transition: none; } .bay-panel, .reading .spines, .reading button, .working .cabinet-body { animation: none; } .playing .disc::after, .listening .disc::after { animation: none; } }
