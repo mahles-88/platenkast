@@ -24,7 +24,7 @@ Vaste controles op beveiliging en privacy van Platenkast. Dit gaat alleen over d
 
 | Nr | Wat moet kloppen | Waar kijken |
 | --- | --- | --- |
-| G14 | AVG: alleen bewaren wat nodig is, activiteit na 90 dagen weg, account verwijderen wist alles, de app vertelt wat er wordt bewaard | `migrations/`, `src/admin.js`, scherm Account |
+| G14 | AVG: alleen bewaren wat nodig is, activiteit en tijdstippen van beheerlogins (zonder IP-adres) na 90 dagen weg, account verwijderen wist alles, de app vertelt wat er wordt bewaard | `migrations/`, `src/admin.js`, scherm Account |
 | G15 | Foto's gaan alleen naar Anthropic en worden niet bewaard | `src/identify.js` |
 | G16 | Voorwaarden van Discogs, Apple, YouTube en Anthropic: is er iets veranderd of antwoord gekomen? | voorwaarden van de diensten |
 | G17 | Sleutels: welke zijn oud of ooit gedeeld en moeten worden vervangen? | namen en datums in Vercel, nooit de waarden |

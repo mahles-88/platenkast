@@ -1,7 +1,7 @@
 import { HttpError, json } from "./http.js";
 import { sha256 } from "./security.js";
 import { limit } from "./auth.js";
-import { adminLogin, adminLogout, adminSession } from "./admin-login.js";
+import { adminLogin, adminLogins, adminLogout, adminSession } from "./admin-login.js";
 
 const KEEP = 90 * 864e5;
 const PAGE = 50;
@@ -73,6 +73,7 @@ export async function admin(env, request, user, area, params, body) {
   // Voor ieder ander bestaat de beheerpagina niet.
   if (!own && !user.is_admin) throw new HttpError(404, "route", "Niet gevonden.");
   if (at === "GET users") return users(env);
+  if (at === "GET logins") return adminLogins(env);
   if (at === "GET events") return events(env, params);
   throw new HttpError(404, "route", "Niet gevonden.");
 }

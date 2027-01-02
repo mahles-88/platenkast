@@ -29,7 +29,7 @@ Tests: `npm test`. Lokaal met de echte Discogs: kopieer `.env.example` naar `.en
 
 ## Beheer
 
-Beheer staat op `/#/beheer` en heeft een eigen wachtwoord, los van Discogs en van je eigen account. Je blijft 8 uur ingelogd.
+Beheer staat op `/#/beheer` en heeft een eigen wachtwoord, los van Discogs en van je eigen account. Je blijft 8 uur ingelogd. Bovenaan zie je wanneer er eerder met het beheerwachtwoord is ingelogd (alleen het tijdstip, 90 dagen bewaard).
 
 Instellen of vergeten:
 
