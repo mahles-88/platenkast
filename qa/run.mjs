@@ -456,7 +456,7 @@ const groups = {
       const [f] = await Promise.all([p.waitForEvent("filechooser"), p.tap("button:has-text('Maak een foto')")]);
       await f.setFiles({ name: "vak.png", mimeType: "image/png", buffer: PIXEL });
       await asked;
-      await swap(async () => { await p.fill("[type=search]", ""); await p.tap("nav >> text=Toevoegen"); await p.waitForSelector("h1:has-text('Plaat toevoegen')"); await p.fill("[type=search]", "loaded"); await p.keyboard.press("Enter"); });
+      await swap(async () => { await p.fill("[type=search]", ""); await p.tap("nav >> text=Toevoegen"); await p.waitForSelector(".searchbar"); await p.fill("[type=search]", "loaded"); await p.keyboard.press("Enter"); });
       const sent = []; p.on("request", (r) => r.method() !== "GET" && sent.push(r.url()));
       await answer(); await p.waitForTimeout(500);
       await p.tap("nav >> text=Collectie");
