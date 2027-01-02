@@ -5,6 +5,7 @@ Live op https://platenkast.mahles.nl. Elke push naar `main` gaat vanzelf online 
 Je platencollectie in de browser. Maak een account met e-mail of log in met Discogs, blader door je kast, geef sterren, houd een wantlist bij en noteer wat je draait.
 
 - Collectie, ratings en wantlist lopen gelijk met Discogs zodra je koppelt. Notities en draaibeurten staan alleen hier.
+- In de winkel scan je een barcode of zoek je op tekst, en zie je of je de plaat al hebt, een andere persing hebt of hem op je wantlist hebt staan. Scannen gebeurt op je eigen toestel en kost geen foto's.
 - Zonder koppeling werkt alles lokaal; later kun je die platen alsnog op Discogs zetten.
 
 - Open een plaat om fragmenten van Apple Music of video's van YouTube te beluisteren. De browser zoekt daarvoor artiest en titel op bij Apple; YouTube laadt pas als je op een video klikt.
@@ -39,6 +40,8 @@ De vaste controles staan in `qa/QA.md` (functies) en `qa/SAFETY.md` (veiligheid 
 - `public/`: de interface, zonder framework of buildstap
 - `public/previews.js`: zoekt fragmenten bij Apple, vanuit de browser van de bezoeker
 - `public/shelf.js`: het 3D-schap, met CSS-transforms op gewoon horizontaal scrollen
+- `public/scanner.js`: leest barcodes; waar de browser dat niet zelf kan, zoals op de iPhone, laadt hij bij het scannen ZXing uit `public/vendor/` (ongewijzigd uit npm, licentie erbij)
+- `public/match.js`: vergelijkt zoekresultaten met je kast, op het master-nummer van Discogs of anders op artiest en titel
 - `src/admin.js`: beheerpagina en activiteiten (90 dagen bewaard)
 - `src/prices.js`: meet dagelijks de laagste vraagprijs op Discogs voor platen op wantlists, voor het verloop over 30 dagen en een jaar
 - `scripts/hosting.mjs`: verzamelt verbruik, snelheid en kosten voor het hostingdashboard
@@ -48,4 +51,6 @@ De vaste controles staan in `qa/QA.md` (functies) en `qa/SAFETY.md` (veiligheid 
 ## Nog niet
 
 - E-mailadressen worden niet geverifieerd en er is geen wachtwoordherstel. Gekoppelde gebruikers kunnen altijd met Discogs inloggen.
-- Barcodes scannen werkt alleen in browsers met `BarcodeDetector`. Elders typ je het nummer in.
+- Scannen is nog niet op een echte iPhone getest.
+- De winkelcheck heeft internet nodig, en herkent alleen barcodes die op Discogs staan.
+- Platen zonder master-nummer vergelijken we op naam; dan staat er "lijkt op". Voor gekoppelde accounts komt het nummer binnen bij de volgende keer bijwerken.

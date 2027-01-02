@@ -142,6 +142,7 @@ const groups = {
       await p.touchscreen.tap(mid, y);
       await p.waitForSelector(".tracks li");
     });
+    await t.check("P8", async () => { const odd = (await p.innerText("dialog")).match(/undefined|null|NaN|\[object/); need(!odd, `er staat "${odd}" in de geopende plaat`); });
     await t.check("K3", async () => { await t.landed(p); await t.close(p); need((await p.locator(".flyer").count()) === 0, "losse hoes blijft staan"); });
     const d = await t.open(DESK, "/#/voorbeeld");
     await d.waitForSelector(".caption .open");
@@ -174,6 +175,41 @@ const groups = {
       await p.tap("text=Ik draai deze nu"); await p.waitForSelector(".plays:has-text('1 keer gedraaid')");
     });
     await t.check("P3", async () => { await p.fill("textarea", "Gekocht op de markt"); await p.locator("textarea").blur(); await p.waitForSelector("text=Notitie bewaard"); need((await first()).some((i) => i.note === "Gekocht op de markt"), "notitie niet bewaard"); });
+    await t.check("P6", async () => {
+      const kept = async (text) => { for (let i = 0; i < 20; i++) { if ((await first()).some((x) => x.note === text)) return true; await p.waitForTimeout(100); } return false; };
+      await p.context().setOffline(true);
+      await p.fill("textarea", "Zonder bereik"); await p.locator("textarea").blur(); await p.waitForSelector("#toast:has-text('Geen verbinding')");
+      await t.close(p); await p.locator(".crate button").first().tap(); await p.waitForSelector("dialog textarea"); await t.landed(p);
+      need((await p.inputValue("textarea")) === "Zonder bereik", "getypte notitie is weg na heropenen");
+      await p.context().setOffline(false);
+      need(await kept("Zonder bereik"), "notitie niet alsnog bewaard");
+    });
+    await t.check("P7", async () => {
+      const pass = "lang genoeg wachtwoord", [a, b] = ["a", "b"].map((n) => `${n}${randomBytes(5).toString("hex")}@example.com`);
+      const q = await t.open(PHONE);
+      const notes = async () => (await t.call(q, "GET", "items")).items.map((i) => i.note ?? "");
+      const login = async (email) => { await q.fill("[name=email]", email); await q.fill("[name=password]", pass); await q.tap("button:has-text('Inloggen')"); await q.waitForSelector("nav"); };
+      for (const email of [b, a]) { await t.call(q, "POST", "signup", { email, password: pass, name: "Test" }); await t.call(q, "POST", "items", { release_id: 1001 }); }
+      await q.goto(`${t.app.url}/#/`); await q.reload();
+      await q.tap("text=Raster"); await q.locator(".crate button").first().tap(); await q.waitForSelector(".tracks li"); await t.landed(q);
+      // De sessie verloopt terwijl A typt; B logt in op hetzelfde tabblad.
+      await q.context().clearCookies();
+      await q.fill("textarea", "Van A"); await q.locator("textarea").blur();
+      await q.waitForSelector(".door"); await login(b);
+      await q.evaluate(() => { dispatchEvent(new Event("online")); document.querySelector("dialog textarea")?.dispatchEvent(new Event("change")); });
+      await q.waitForTimeout(500);
+      need(!(await notes()).join(""), "notitie van A staat bij B");
+      await q.tap("text=Raster"); await q.locator(".crate button").first().tap(); await q.waitForSelector("dialog textarea"); await t.landed(q);
+      need((await q.inputValue("dialog textarea")) === "", "B ziet de notitie van A");
+      await t.close(q);
+      // Logt A weer in, dan wordt zijn notitie alsnog bewaard.
+      await q.context().clearCookies();
+      await q.evaluate(() => { location.hash = "#/wantlist"; }); await t.call(q, "GET", "items");
+      await q.evaluate(() => document.querySelector("nav a[href='#/']")?.click());
+      await q.locator(".crate button, .caption .open").first().tap(); await q.waitForSelector(".door"); await login(a);
+      for (let i = 0; i < 20 && !(await notes()).includes("Van A"); i++) await q.waitForTimeout(100);
+      need((await notes()).includes("Van A"), "notitie van A is verloren");
+    });
     await t.check("P5", async () => { await t.close(p); await p.tap("nav >> text=Cijfers"); await p.waitForSelector("text=Je hebt 2 platen"); await p.waitForSelector("text=Draaigeschiedenis"); });
     await t.check("P4", async () => {
       await p.tap("nav >> text=Collectie");
@@ -206,6 +242,39 @@ const groups = {
       for (let i = 0; i < 9; i++) await t.call(p, "POST", "identify", { image: "/9j/AAAA" });
       const r = await t.call(p, "POST", "identify", { image: "/9j/AAAA" });
       need(r.status === 429, `elfde scan gaf ${r.status}`);
+    });
+  },
+
+  // De camera is hier een getekende barcode; de scanner leest hem echt.
+  async winkel(t) {
+    const p = await t.user(PHONE, "/#/toevoegen", [[1011]]);
+    const scan = async (code) => {
+      await p.goto(`${t.app.url}/#/toevoegen`);
+      await p.reload();
+      await p.evaluate((digits) => {
+        const L = "0001101 0011001 0010011 0111101 0100011 0110001 0101111 0111011 0110111 0001011".split(" ");
+        const inv = (s) => [...s].map((c) => 1 - c).join("");
+        const G = L.map((s) => [...inv(s)].reverse().join("")), R = L.map(inv);
+        const order = "LLLLLL LLGLGG LLGGLG LLGGGL LGLLGG LGGLLG LGGGLL LGLGLG LGLGGL LGGLGL".split(" ")[digits[0]];
+        const bits = `101${[...order].map((k, i) => (k === "L" ? L : G)[digits[i + 1]]).join("")}01010${[...digits.slice(7)].map((d) => R[d]).join("")}101`;
+        const c = Object.assign(document.createElement("canvas"), { width: 720, height: 1280 }), pen = c.getContext("2d");
+        const paint = () => { pen.fillStyle = "#ddd"; pen.fillRect(0, 0, 720, 1280); pen.fillStyle = "#222"; [...bits].forEach((b, i) => b === "1" && pen.fillRect(170 + i * 4, 540, 4, 200)); };
+        setInterval(paint, 60);
+        navigator.mediaDevices.getUserMedia = async () => (window.stream = c.captureStream(15));
+      }, code.padStart(13, "0"));
+      await p.tap("text=Scan een barcode");
+      await p.waitForSelector(".verdict");
+      need(await p.evaluate(() => stream.getTracks().every((x) => x.readyState === "ended")), "camera blijft aan");
+      return p.innerText(".verdict h2");
+    };
+    const says = async (code, text) => { const got = await scan(code); need(got === text, `oordeel: ${got}`); };
+    await t.check("C1", async () => { await says("8712345100100", "Deze heb je al"); await p.waitForFunction(() => [...document.querySelectorAll(".verdict .shelf-box")].some((e) => Number(e.style.getPropertyValue("--lift")) > 0.95)); });
+    await t.check("C2", () => says("712345678904", "Je hebt een andere persing"));
+    await t.check("C3", async () => { await says("8712345200022", "Deze heb je nog niet"); await p.locator(".results >> text=Toevoegen").tap(); await p.waitForSelector(".verdict:has-text('Deze heb je al')"); });
+    await t.check("C4", async () => {
+      await p.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("", "NotAllowedError"); }; });
+      await p.tap("text=Scan de volgende");
+      await p.waitForSelector("text=Platenkast mag de camera niet gebruiken");
     });
   },
 
