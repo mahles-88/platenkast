@@ -68,7 +68,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | S1 | Niets steekt buiten beeld op 320, 360, 390, 768 en 1280 pixels, ook het menu niet | Auto |
 | S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
 | S3 | Alles werkt met minder beweging ingeschakeld | Auto |
-| S4 | De uitleg op Toevoegen staat links onder de kop, die in de eigen kast gecentreerd | Auto |
+| S4 | De uitleg op Toevoegen staat links onder de kop | Auto |
 | X1 | Geen fouten in de pagina en niets geblokkeerd door het beveiligingsbeleid (verschijnt alleen als het misgaat) | Auto |
 | O1 | Echte site is bereikbaar, met de juiste beveiligingsregels | Auto live |
 | O2 | Zonder login geen gegevens | Auto live |
