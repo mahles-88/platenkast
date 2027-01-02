@@ -633,6 +633,95 @@ const groups = {
   },
 };
 
+/** De nieuwe stijl (public/stijl.css) staat uit, tenzij je hem aanzet met ?stijl=nieuw. */
+groups.stijl = async (t) => {
+  const look = (p) => p.evaluate(() => { const b = getComputedStyle(document.body); return { on: document.documentElement.dataset.stijl, letter: b.fontFamily, ground: b.backgroundColor, corner: getComputedStyle(document.querySelector(".btn")).borderTopLeftRadius, loaded: [...document.fonts].some((f) => f.family === "Archivo" && f.status === "loaded") }; });
+  await t.check("N1", async () => {
+    const p = await t.open(PHONE);
+    await p.waitForSelector(".door");
+    await p.evaluate(() => document.fonts.ready);
+    const old = await look(p);
+    need(!old.on && old.letter.startsWith("Familjen") && old.ground === "rgb(242, 242, 242)" && old.corner === "32px" && !old.loaded, `zonder schakelaar: ${JSON.stringify(old)}`);
+    // Elke regel moet achter de schakelaar zitten, ook een die hier toevallig niet in beeld is.
+    const loose = await p.evaluate(() => {
+      const walk = (rules) => [...rules].flatMap((r) => (r.selectorText ? [r] : r.cssRules ? walk(r.cssRules) : []));
+      const rules = walk([...document.styleSheets].find((s) => s.href.endsWith("/stijl.css")).cssRules);
+      return rules.length ? rules.filter((r) => !r.selectorText.split(/,(?![^(]*\))/).every((s) => s.includes('[data-stijl="nieuw"]'))).map((r) => r.selectorText) : ["stijl.css is leeg"];
+    });
+    need(!loose.length, `geldt ook zonder schakelaar: ${loose.join(" | ")}`);
+    await p.goto(`${t.app.url}/?stijl=nieuw`);
+    for (const at of ["/?stijl=nieuw", "/"]) {
+      await p.goto(t.app.url + at);
+      await p.waitForSelector(".door");
+      await p.evaluate(() => document.fonts.ready);
+      const now = await look(p);
+      need(now.on === "nieuw" && now.letter.startsWith("Archivo") && now.ground === "rgb(228, 229, 229)" && now.corner === "6px" && now.loaded, `met schakelaar op ${at}: ${JSON.stringify(now)}`);
+    }
+    await p.goto(`${t.app.url}/?stijl=oud`);
+    await p.waitForSelector(".door");
+    need(!(await look(p)).on, "?stijl=oud zet hem niet uit");
+  });
+
+  // Alle schermen in de nieuwe stijl, op drie breedtes tegelijk
+  const small = new Set(), faint = new Set(), red = new Set(), wide = new Set();
+  const measure = async (p, name) => {
+    const r = await p.evaluate(() => {
+      const root = document.querySelector("dialog[open]") ?? document.body;
+      const seen = (e) => e.checkVisibility({ opacityProperty: true }) && e.getBoundingClientRect().width > 2;
+      const label = (e) => `${e.className || e.tagName.toLowerCase()} "${e.textContent.trim().slice(0, 20)}"`;
+      const rgb = (c) => c.match(/[\d.]+/g).map(Number);
+      const light = (c) => { const [r, g, b] = rgb(c).map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const behind = (e) => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if ((rgb(c)[3] ?? 1) === 1) return c; } return "rgb(255, 255, 255)"; };
+      // Links midden in een zin en de vakken van de kast zelf (hun maat hoort bij de indeling) tellen niet mee.
+      const taps = [...root.querySelectorAll("button, a, input, select, textarea, summary, .rate label")].filter((e) => seen(e) && getComputedStyle(e).display !== "inline" && !e.closest(".bay, .shelf") && !e.matches(".rate input"));
+      const texts = [...root.querySelectorAll("*")].filter((e) => seen(e) && !e.closest(".shelf, .cabinet, .cover, :disabled, video") && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+      return {
+        small: taps.filter((e) => { const b = e.getBoundingClientRect(); return b.height < 43.9 || b.width < 43.9; }).map((e) => { const b = e.getBoundingClientRect(); return `${label(e)} ${Math.round(b.width)}x${Math.round(b.height)}`; }),
+        faint: texts.map((e) => { const [a, b] = [light(getComputedStyle(e).color), light(behind(e))].sort((x, y) => y - x); return [(a + 0.05) / (b + 0.05), label(e)]; }).filter(([c]) => c < 4.5).map(([c, l]) => `${l} ${c.toFixed(1)}`),
+        red: taps.filter((e) => getComputedStyle(e).backgroundColor === "rgb(200, 32, 26)").length,
+        wide: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    r.small.forEach((x) => small.add(x)); r.faint.forEach((x) => faint.add(x));
+    if (r.red > 1) red.add(`${name}: ${r.red}`);
+    if (r.wide > 0) wide.add(`${name}: ${r.wide}px`);
+  };
+  await t.check("N2", async () => {
+    await Promise.all([320, 390, 1280].map(async (width) => {
+      const p = await t.open({ viewport: { width, height: 800 }, reducedMotion: "reduce" }, "/?stijl=nieuw");
+      await p.waitForSelector(".door"); await measure(p, `welkom op ${width}`);
+      await t.call(p, "POST", "signup", { email: `${randomBytes(5).toString("hex")}@example.com`, password: "lang genoeg wachtwoord", name: "Test" });
+      for (const view of ["cabinet", "shelf"]) { await p.evaluate((v) => localStorage.setItem("view", v), view); await p.reload(); await p.waitForSelector("nav"); await measure(p, `lege collectie op ${width}`); }
+      for (const [release_id, list] of [[1001], [1002], [1003, "wants"]]) await t.call(p, "POST", "items", { release_id, list });
+      for (const rows of [null, [2, 2]]) {
+        if (rows) await t.call(p, "PUT", "cabinet", { rows });
+        for (const view of ["cabinet", "shelf", "grid"]) { await p.evaluate((v) => localStorage.setItem("view", v), view); await p.reload(); await p.waitForSelector("#crate > *"); await measure(p, `${view} op ${width}`); }
+      }
+      for (const at of ["toevoegen", "cijfers", "account", "beheer", "wantlist"]) { await p.goto(`${t.app.url}/#/${at}`); await p.waitForTimeout(300); await measure(p, `${at} op ${width}`); }
+      for (const at of ["wantlist", ""]) {
+        await p.goto(`${t.app.url}/#/${at}`); await p.waitForTimeout(300);
+        await p.locator(".crate button").first().click(); await p.waitForSelector(".tracks li"); await t.landed(p);
+        await measure(p, `plaat uit ${at || "collectie"} op ${width}`); await t.close(p);
+      }
+      await p.goto(`${t.app.url}/#/toevoegen`); await p.fill(".searchbar input", "blue"); await p.keyboard.press("Enter"); await p.waitForSelector(".results li");
+      await measure(p, `zoekresultaten op ${width}`);
+    }));
+    need(!small.size, `tikvlak onder 44 px: ${[...small].join(", ")}`);
+  });
+  await t.check("N3", async () => need(!faint.size, `contrast onder 4,5: ${[...faint].join(", ")}`));
+  await t.check("N4", async () => need(!red.size, `meer dan één rode knop: ${[...red].join(", ")}`));
+  await t.check("N5", async () => need(!wide.size, `te breed: ${[...wide].join(", ")}`));
+  await t.check("N6", async () => {
+    const p = await t.open({ ...PHONE, reducedMotion: "reduce" }, "/?stijl=nieuw#/voorbeeld");
+    await p.waitForSelector(".caption .open");
+    await p.evaluate(() => { window.moved = new Set(); const look = () => { for (const a of document.getAnimations()) if (a.playState === "running" && a.effect.getComputedTiming().activeDuration > 0) moved.add(a.animationName ?? a.transitionProperty ?? "script"); requestAnimationFrame(look); }; look(); });
+    await p.tap(".caption .open"); await p.waitForSelector(".tracks li"); await t.landed(p); await t.close(p);
+    await p.waitForTimeout(300);
+    const moved = await p.evaluate(() => [...window.moved]);
+    need(!moved.length, `beweegt toch: ${moved.join(", ")}`);
+  });
+};
+
 /** De echte site: maakt één testaccount aan en verwijdert dat altijd weer. */
 async function online(t) {
   await t.check("O1", async () => {

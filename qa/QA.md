@@ -66,6 +66,12 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | S1 | Niets steekt buiten beeld op 320, 360, 390, 768 en 1280 pixels, ook het menu niet | Auto |
 | S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
 | S3 | Alles werkt met minder beweging ingeschakeld | Auto |
+| N1 | Zonder schakelaar geldt de oude stijl; `?stijl=nieuw` zet de nieuwe aan (ook na herladen), `?stijl=oud` weer uit | Auto |
+| N2 | Nieuwe stijl: elk tikvlak is minstens 44 px, behalve links in een zin en de vakken van de kast | Auto |
+| N3 | Nieuwe stijl: tekst heeft minstens contrast 4,5 | Auto |
+| N4 | Nieuwe stijl: hoogstens één rode knop per scherm | Auto |
+| N5 | Nieuwe stijl: niets steekt buiten beeld op 320, 390 en 1280 pixels | Auto |
+| N6 | Nieuwe stijl: bij "minder beweging" beweegt er niets bij het openen en sluiten van een plaat | Auto |
 | X1 | Geen fouten in de pagina en niets geblokkeerd door het beveiligingsbeleid (verschijnt alleen als het misgaat) | Auto |
 | O1 | Echte site is bereikbaar, met de juiste beveiligingsregels | Auto live |
 | O2 | Zonder login geen gegevens | Auto live |

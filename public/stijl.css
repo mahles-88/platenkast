@@ -1,0 +1,83 @@
+/* De nieuwe stijl uit qa/DESIGN.md. Staat uit, tenzij stijl.js data-stijl="nieuw" op <html> zet (?stijl=nieuw).
+   Elke regel begint met :where([data-stijl="nieuw"]). Dat telt niet mee in de zwaarte van de regel, dus bij het
+   samenvoegen met style.css kan dat stuk er gewoon af. */
+@font-face { font-family: Archivo; src: url(/fonts/archivo-latin-ext-wdth-normal.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F; }
+@font-face { font-family: Archivo; src: url(/fonts/archivo-latin-wdth-normal.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2212; }
+
+/* Kleur. --accent en --red worden zwart: rood is er alleen voor de belangrijkste knop, met --main. */
+:root:where([data-stijl="nieuw"]) { --ground: #e4e5e5; --mid: #cdcfcf; --ink: #1a1a1a; --soft: #555757; --accent: var(--ink); --red: var(--ink); --white: #ffffff; --main: #c8201a; }
+
+/* Letter: 34, 28, 20, 16 en 14 px */
+:where([data-stijl="nieuw"]) body { font-family: Archivo, sans-serif; }
+:where([data-stijl="nieuw"]) h1, :where([data-stijl="nieuw"]) h2, :where([data-stijl="nieuw"]) h3, :where([data-stijl="nieuw"]) .brand, :where([data-stijl="nieuw"]) .bar .brand, :where([data-stijl="nieuw"]) .caption .open, :where([data-stijl="nieuw"]) .yours .open, :where([data-stijl="nieuw"]) .results .open, :where([data-stijl="nieuw"]) .alarms .open { font-weight: 650; font-stretch: 88%; letter-spacing: -.025em; }
+:where([data-stijl="nieuw"]) h1, :where([data-stijl="nieuw"]) .poster h1 { font-size: 2.125rem; }
+:where([data-stijl="nieuw"]) .poster h1 { line-height: 1.05; }
+:where([data-stijl="nieuw"]) h2, :where([data-stijl="nieuw"]) .tray h2 { font-size: 1.25rem; }
+:where([data-stijl="nieuw"]) h3, :where([data-stijl="nieuw"]) .info .artist, :where([data-stijl="nieuw"]) .results .open { font-size: 1rem; }
+:where([data-stijl="nieuw"]) .info h2, :where([data-stijl="nieuw"]) .verdict h2, :where([data-stijl="nieuw"]) .caption .open { font-size: 1.75rem; }
+:where([data-stijl="nieuw"]) .lead, :where([data-stijl="nieuw"]) .shelf-blank, :where([data-stijl="nieuw"]) .yours .open, :where([data-stijl="nieuw"]) .stepper output, :where([data-stijl="nieuw"]) .step { font-size: 1.25rem; }
+:where([data-stijl="nieuw"]) .crate.small, :where([data-stijl="nieuw"]) .strip button, :where([data-stijl="nieuw"]) .tray .quota, :where([data-stijl="nieuw"]) .legal, :where([data-stijl="nieuw"]) .test, :where([data-stijl="nieuw"]) .badge, :where([data-stijl="nieuw"]) .bar nav a { font-size: .875rem; }
+
+/* Logo in de kop */
+:where([data-stijl="nieuw"]) .bar .brand { display: flex; align-items: center; min-height: 2.75rem; font-size: 1.25rem; }
+:where([data-stijl="nieuw"]) .bar .brand::before { content: ""; width: 1.5rem; height: 1.5625rem; margin-right: .5rem; background: url(/logo.svg) center / contain no-repeat; }
+:where([data-stijl="nieuw"]) .bar nav a { display: grid; place-items: center; min-height: 2.75rem; }
+
+/* Knoppen en velden */
+:where([data-stijl="nieuw"]) .btn, :where([data-stijl="nieuw"]) input, :where([data-stijl="nieuw"]) select, :where([data-stijl="nieuw"]) textarea { min-height: 3rem; border-radius: 6px; }
+:where([data-stijl="nieuw"]) .btn:hover { background: var(--soft); }
+:where([data-stijl="nieuw"]) .btn.quiet, :where([data-stijl="nieuw"]) .btn.danger { box-shadow: inset 0 0 0 1px var(--ink); }
+:where([data-stijl="nieuw"]) .btn.quiet:hover, :where([data-stijl="nieuw"]) .btn.danger:hover { background: var(--white); box-shadow: inset 0 0 0 2px var(--ink); }
+:where([data-stijl="nieuw"]) input, :where([data-stijl="nieuw"]) select, :where([data-stijl="nieuw"]) textarea { border-color: var(--soft); }
+:where([data-stijl="nieuw"]) .switch, :where([data-stijl="nieuw"]) .switch button, :where([data-stijl="nieuw"]) .jump button, :where([data-stijl="nieuw"]) .loose button, :where([data-stijl="nieuw"]) .step, :where([data-stijl="nieuw"]) .play, :where([data-stijl="nieuw"]) .bar nav a, :where([data-stijl="nieuw"]) .test { border-radius: 6px; }
+:where([data-stijl="nieuw"]) .switch { padding: 2px; }
+:where([data-stijl="nieuw"]) .switch button { min-height: 2.75rem; border-radius: 4px; }
+:where([data-stijl="nieuw"]) .play { width: 2.75rem; height: 2.75rem; }
+:where([data-stijl="nieuw"]) .tracks li:has(.play) { grid-template-columns: 2.4rem 1fr auto 2.75rem; }
+:where([data-stijl="nieuw"]) .tray select, :where([data-stijl="nieuw"]) .tray-foot .btn, :where([data-stijl="nieuw"]) .jump button, :where([data-stijl="nieuw"]) .loose button, :where([data-stijl="nieuw"]) .link, :where([data-stijl="nieuw"]) .logins summary { min-height: 2.75rem; }
+:where([data-stijl="nieuw"]) .demo-link, :where([data-stijl="nieuw"]) .gate > a, :where([data-stijl="nieuw"]) .gate form > a, :where([data-stijl="nieuw"]) .buy, :where([data-stijl="nieuw"]) .jump a, :where([data-stijl="nieuw"]) .info p > a:only-child { display: inline-flex; align-items: center; min-height: 2.75rem; }
+:where([data-stijl="nieuw"]) .rate { flex-wrap: wrap; margin-left: -.325rem; }
+:where([data-stijl="nieuw"]) .rate legend { width: 100%; margin: 0; padding: 0 .325rem; }
+:where([data-stijl="nieuw"]) .rate label { padding: .325rem; }
+
+/* Rood: hoogstens één knop per scherm */
+:where([data-stijl="nieuw"]) .btn.pink, :where([data-stijl="nieuw"]) .door > .btn, :where([data-stijl="nieuw"]) .searchbar .btn, :where([data-stijl="nieuw"]) .empty .btn:not(.quiet), :where([data-stijl="nieuw"]) .btn.pink:hover { background: var(--main); }
+@media (hover: hover) {
+  :where([data-stijl="nieuw"]) .btn.pink:hover, :where([data-stijl="nieuw"]) .door > .btn:hover, :where([data-stijl="nieuw"]) .searchbar .btn:hover, :where([data-stijl="nieuw"]) .empty .btn:not(.quiet):hover { background: var(--ink); }
+}
+/* De kast vraagt zelf al iets, of er staan meerdere alarmen onder elkaar: dan wordt deze knop zwart */
+:where([data-stijl="nieuw"]) main:has(#crate .btn.pink) .picks .btn.pink, :where([data-stijl="nieuw"]) .alarms .btn.pink { background: var(--ink); }
+:where([data-stijl="nieuw"]) main:has(#crate .btn.pink) .picks .btn.pink:hover, :where([data-stijl="nieuw"]) .alarms .btn.pink:hover { background: var(--soft); }
+
+/* Meldingen en fouten: wit met zwarte tekst */
+:where([data-stijl="nieuw"]) .notice, :where([data-stijl="nieuw"]) .verdict, :where([data-stijl="nieuw"]) .alarms, :where([data-stijl="nieuw"]) .bay-panel, :where([data-stijl="nieuw"]) video, :where([data-stijl="nieuw"]) .window::after, :where([data-stijl="nieuw"]) #toast { border-radius: 6px; }
+:where([data-stijl="nieuw"]) #toast { background: var(--white); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+:where([data-stijl="nieuw"]) .verdict.want { background: var(--white); color: var(--ink); }
+:where([data-stijl="nieuw"]) .verdict.yes .star { fill: var(--soft); }
+:where([data-stijl="nieuw"]) .verdict.yes .star.on { fill: var(--white); }
+:where([data-stijl="nieuw"]) .error:not(:empty) { display: flex; align-items: start; gap: .5rem; padding: .75rem; border-radius: 6px; background: var(--white); font-weight: 600; }
+:where([data-stijl="nieuw"]) .error:not(:empty)::before { content: "!"; flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--ink); color: var(--white); line-height: 1.5rem; text-align: center; }
+
+/* Wat verder nog oranje of een losse schaduw was */
+:where([data-stijl="nieuw"]) .disc { --accent: var(--white); }
+:where([data-stijl="nieuw"]) .over .wall.back { background: var(--soft); }
+:where([data-stijl="nieuw"]) .loose.over button { background: var(--white); color: var(--ink); box-shadow: inset 0 0 0 3px var(--ink); }
+:where([data-stijl="nieuw"]) .tray { box-shadow: 0 0 0 1px var(--mid); }
+
+@media (min-width: 761px) {
+  :where([data-stijl="nieuw"]) dialog { border-radius: 6px; }
+}
+@media (max-width: 760px) {
+  :where([data-stijl="nieuw"]) .head h1 { font-size: 1.75rem; }
+  :where([data-stijl="nieuw"]) .caption .open { font-size: 1.25rem; }
+  :where([data-stijl="nieuw"]) .bar { padding-block: calc(.35rem + env(safe-area-inset-top)) 0; }
+  :where([data-stijl="nieuw"]) .bar nav a { font-stretch: 88%; }
+  /* De knoppen zijn hoger, dus de kast krijgt evenveel minder */
+  :where([data-stijl="nieuw"]) main .shelf { height: clamp(14rem, calc(100dvh - 30.2rem), min(30rem, 104vw)); }
+  :where([data-stijl="nieuw"]) .cabinet { --rest: 30.6rem; }
+}
+@media (max-width: 360px) {
+  :where([data-stijl="nieuw"]) .head h1 { font-size: 1.25rem; }
+  :where([data-stijl="nieuw"]) .switch button { padding-inline: .5rem; }
+  :where([data-stijl="nieuw"]) .bar nav a { font-stretch: 82%; }
+}
