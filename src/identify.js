@@ -17,6 +17,16 @@ export async function photosLeft(env, user) {
   return Math.max(0, PER_MONTH - (row?.count ?? 0));
 }
 
+/** Telt tokens per dag en model, voor het overzicht van de kosten. Een fout hier mag de scan niet breken. */
+const count = (env, { model, usage }) =>
+  env.DB.prepare(
+    `INSERT INTO claude_usage (day, model, calls, input_tokens, output_tokens) VALUES (?, ?, 1, ?, ?)
+     ON CONFLICT DO UPDATE SET calls = calls + 1, input_tokens = input_tokens + excluded.input_tokens, output_tokens = output_tokens + excluded.output_tokens`,
+  )
+    .bind(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" }), model, usage.input_tokens, usage.output_tokens)
+    .run()
+    .catch((e) => console.error("claude_usage", e.message));
+
 const text = { type: "string" };
 const FORMAT = {
   type: "json_schema",
@@ -57,6 +67,7 @@ async function look(env, image) {
     if (e instanceof Anthropic.RateLimitError) throw new HttpError(503, "busy", "De herkenning is druk. Probeer het over een minuut opnieuw.");
     throw new HttpError(502, "identify_down", "De herkenning werkt nu niet. Zoek op artiest of titel.");
   }
+  await count(env, res); // ook een mislukte herkenning kost geld
   if (res.stop_reason !== "end_turn") {
     console.error("identify", res.stop_reason);
     throw new HttpError(502, "identify_failed", "De foto is niet herkend. Probeer het opnieuw of zoek op artiest of titel.");

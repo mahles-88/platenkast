@@ -72,7 +72,7 @@ export function startMock(port, { pageSize = 5 } = {}) {
     // Speelt ook de herkenning van foto's na.
     if (at === "POST /v1/messages") {
       state.vision = body;
-      return send(200, { id: "msg_1", type: "message", role: "assistant", model: body.model, stop_reason: state.stop ?? "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ guesses: state.guesses }) }] });
+      return send(200, { id: "msg_1", type: "message", role: "assistant", model: body.model, stop_reason: state.stop ?? "end_turn", usage: { input_tokens: 2000, output_tokens: 300 }, content: [{ type: "text", text: JSON.stringify({ guesses: state.guesses }) }] });
     }
     if (!req.headers["user-agent"]) return send(403, {});
     if (state.rateLimit) return send(429, {});
