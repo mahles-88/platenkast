@@ -7,7 +7,7 @@ const SLANT = 0.4; // ook schuin omhoog telt als oppakken, tot ongeveer 20 grade
 const EDGE = 70; // zo dicht bij de rand schuift de pagina mee
 
 /** `grab(el)` geeft { covers, n } van wat meegaat, of niets. `drop(id)` krijgt het vak. */
-export function makeDraggable(strip, { grab, over, drop, calm }) {
+export function makeDraggable(strip, { grab, lift, over, drop, calm }) {
   let start = null;
   let held = null; // { ghost, x, y, lift, card, target }
   let frame = 0;
@@ -35,6 +35,7 @@ export function makeDraggable(strip, { grab, over, drop, calm }) {
     document.documentElement.classList.add("dragging-records");
     card.classList.add("lifted");
     if (!calm) ghost.animate([{ scale: ".7", rotate: "0deg" }, { scale: "1", rotate: "-5deg" }], { duration: 220, easing: "cubic-bezier(.2, .8, .2, 1)", fill: "forwards" });
+    lift?.();
     tick();
   }
 

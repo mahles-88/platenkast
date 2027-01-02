@@ -277,17 +277,23 @@ const groups = {
       const touch = (type, at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
       const swipe = async (from, to) => {
         await touch("touchStart", from);
+        // Eerst optillen: de pagina schuift dan zo dat de hele kast te zien is.
+        if (typeof to === "function") { for (let i = 1; i <= 4; i++) await touch("touchMove", { x: from.x, y: from.y - i * 8 }); await p.waitForTimeout(500); to = await to(); }
         for (let i = 1; i <= 14; i++) { await touch("touchMove", { x: from.x + ((to.x - from.x) * i) / 14, y: from.y + ((to.y - from.y) * i) / 14 }); await p.waitForTimeout(16); }
       };
       const loose = await p.locator(".strip li").count();
-      const from = await middle(p.locator(".strip button").first()), to = await middle(bay(p, "Rij 2, vak 2"));
-      await swipe(from, { x: to.x, y: to.y + 46 });
+      const from = await middle(p.locator(".strip button").first());
+      await swipe(from, async () => { const to = await middle(bay(p, "Rij 2, vak 2")); return { x: to.x, y: to.y + 46 }; });
       await p.waitForTimeout(80);
       need((await p.locator(".ghost").count()) === 1 && (await p.locator(".bay.over").count()) === 1, "hoes hangt niet boven het vak");
       await touch("touchEnd");
       await p.waitForFunction((n) => document.querySelectorAll(".strip li").length === n, loose - 1);
       need((await inBay(p, "Rij 2, vak 2")) === 1, "plaat ligt niet in het vak");
-      // Zijwaarts vegen bladert alleen.
+      // Schuin omhoog pakt op, zijwaarts vegen bladert alleen.
+      const s = await middle(p.locator(".strip button").first());
+      await swipe(s, { x: s.x + 200, y: s.y - 100 });
+      need((await p.locator(".ghost").count()) === 1, "schuin omhoog pakt niets op");
+      await touch("touchCancel"); await p.waitForFunction(() => !document.querySelector(".ghost"));
       const b = await middle(p.locator(".strip button").first());
       await swipe({ x: 300, y: b.y }, { x: 120, y: b.y + 8 });
       need((await p.locator(".ghost").count()) === 0, "bladeren pakt een hoes op");
@@ -317,8 +323,10 @@ const groups = {
       await d.selectOption(".tray select", "genre");
       const n = Number((await d.innerText(".strip li:first-child .soft")).match(/\d+/)[0]), before = await inBay(d, "Jazz");
       need(n > 1, "stapel heeft maar één plaat");
-      const from = await middle(d.locator(".strip button").first()), to = await middle(bay(d, "Jazz"));
-      await d.mouse.move(from.x, from.y); await d.mouse.down(); await d.mouse.move(to.x, to.y, { steps: 12 }); await d.waitForTimeout(60); await d.mouse.up();
+      const from = await middle(d.locator(".strip button").first());
+      await d.mouse.move(from.x, from.y); await d.mouse.down(); await d.mouse.move(from.x + 5, from.y - 30, { steps: 3 }); await d.waitForTimeout(500);
+      const to = await middle(bay(d, "Jazz"));
+      await d.mouse.move(to.x, to.y, { steps: 12 }); await d.waitForTimeout(60); await d.mouse.up();
       await d.waitForFunction((x) => document.querySelector(".bay button[aria-label^='Jazz']").getAttribute("aria-label").includes(`, ${x} platen`), before + n);
       // Loslaten buiten een vak verandert niets.
       const rest = await d.locator(".strip li").count(), f = await middle(d.locator(".strip button").first());

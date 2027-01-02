@@ -348,6 +348,7 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
     strip.addEventListener("scroll", () => { if (strip.children.length < cards.length && strip.scrollLeft + strip.clientWidth * 2 > strip.scrollWidth) more(); }, { passive: true });
     makeDraggable(strip, {
       calm: still.matches,
+      lift: reveal,
       grab: (el) => {
         const own = cards[el.dataset.card].items;
         // Hoort de hoes bij de keuze, dan gaat de hele keuze mee.
@@ -404,6 +405,14 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
       h("div", { class: "actions" }, shootButton("Nog een foto", (file) => shootSection(section.id, file), "pink"), mine.added.length > 0 && btn("Ongedaan maken", undo, "quiet")));
   }
 
+  /** Schuift de pagina zo dat de hele kast boven de bak uitkomt, of zo veel als er past. */
+  function reveal() {
+    const box = host.querySelector(".cabinet")?.getBoundingClientRect();
+    const bak = host.querySelector(".tray")?.getBoundingClientRect();
+    const hidden = box && bak ? Math.min(box.bottom + 12 - bak.top, box.top - 12) : 0;
+    if (hidden > 4) scrollBy({ top: hidden, behavior: still.matches ? "instant" : "smooth" });
+  }
+
   function pick(id, again) {
     if (picked.size) {
       const ids = [...picked];
@@ -416,6 +425,7 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
     last = null;
     draw();
     again()?.focus({ preventScroll: true });
+    if (chosen) reveal();
   }
 
   function draw() {
