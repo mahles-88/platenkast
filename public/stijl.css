@@ -41,17 +41,18 @@
 :where([data-stijl="nieuw"]) .rate label { padding: .325rem; }
 
 /* Rood: hoogstens één knop per scherm */
-:where([data-stijl="nieuw"]) .btn.pink, :where([data-stijl="nieuw"]) .door > .btn, :where([data-stijl="nieuw"]) .searchbar .btn, :where([data-stijl="nieuw"]) .empty .btn:not(.quiet), :where([data-stijl="nieuw"]) .btn.pink:hover { background: var(--main); }
+:where([data-stijl="nieuw"]) .btn.pink, :where([data-stijl="nieuw"]) .door > .btn, :where([data-stijl="nieuw"]) .snap .btn:not(.quiet), :where([data-stijl="nieuw"]) .empty .btn:not(.quiet), :where([data-stijl="nieuw"]) .btn.pink:hover { background: var(--main); }
 @media (hover: hover) {
-  :where([data-stijl="nieuw"]) .btn.pink:hover, :where([data-stijl="nieuw"]) .door > .btn:hover, :where([data-stijl="nieuw"]) .searchbar .btn:hover, :where([data-stijl="nieuw"]) .empty .btn:not(.quiet):hover { background: var(--ink); }
+  :where([data-stijl="nieuw"]) .btn.pink:hover, :where([data-stijl="nieuw"]) .door > .btn:hover, :where([data-stijl="nieuw"]) .snap .btn:not(.quiet):hover, :where([data-stijl="nieuw"]) .empty .btn:not(.quiet):hover { background: var(--ink); }
 }
-/* De kast vraagt zelf al iets, of er staan meerdere alarmen onder elkaar: dan wordt deze knop zwart */
-:where([data-stijl="nieuw"]) main:has(#crate .btn.pink) .picks .btn.pink, :where([data-stijl="nieuw"]) .alarms .btn.pink { background: var(--ink); }
-:where([data-stijl="nieuw"]) main:has(#crate .btn.pink) .picks .btn.pink:hover, :where([data-stijl="nieuw"]) .alarms .btn.pink:hover { background: var(--soft); }
+/* Boven de kast omlijnd, want de kast is het belangrijkst. Alarmen staan onder elkaar, dus die knoppen zijn zwart. */
+:where([data-stijl="nieuw"]) .picks .btn.pink { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+:where([data-stijl="nieuw"]) .picks .btn.pink:hover { background: var(--white); box-shadow: inset 0 0 0 2px var(--ink); }
+:where([data-stijl="nieuw"]) .alarms .btn.pink { background: var(--ink); }
+:where([data-stijl="nieuw"]) .alarms .btn.pink:hover { background: var(--soft); }
 
-/* Meldingen en fouten: wit met zwarte tekst */
+/* Meldingen en fouten: wit met zwarte tekst. De korte melding (#toast) blijft zwart met wit. */
 :where([data-stijl="nieuw"]) .notice, :where([data-stijl="nieuw"]) .verdict, :where([data-stijl="nieuw"]) .alarms, :where([data-stijl="nieuw"]) .bay-panel, :where([data-stijl="nieuw"]) video, :where([data-stijl="nieuw"]) .window::after, :where([data-stijl="nieuw"]) #toast { border-radius: 6px; }
-:where([data-stijl="nieuw"]) #toast { background: var(--white); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
 :where([data-stijl="nieuw"]) .verdict.want { background: var(--white); color: var(--ink); }
 :where([data-stijl="nieuw"]) .verdict.yes .star { fill: var(--soft); }
 :where([data-stijl="nieuw"]) .verdict.yes .star.on { fill: var(--white); }
@@ -72,9 +73,13 @@
   :where([data-stijl="nieuw"]) .caption .open { font-size: 1.25rem; }
   :where([data-stijl="nieuw"]) .bar { padding-block: calc(.35rem + env(safe-area-inset-top)) 0; }
   :where([data-stijl="nieuw"]) .bar nav a { font-stretch: 88%; }
-  /* De knoppen zijn hoger, dus de kast krijgt evenveel minder */
-  :where([data-stijl="nieuw"]) main .shelf { height: clamp(14rem, calc(100dvh - 30.2rem), min(30rem, 104vw)); }
-  :where([data-stijl="nieuw"]) .cabinet { --rest: 30.6rem; }
+  /* De knoppen zijn hoger; die ruimte komt uit de tussenruimtes, niet uit de kast */
+  :where([data-stijl="nieuw"]) .head, :where([data-stijl="nieuw"]) .filters { margin-bottom: .5rem; }
+  :where([data-stijl="nieuw"]) .filters { gap: .5rem; }
+  :where([data-stijl="nieuw"]) .filters:has(~ .jump:not(:empty)) { margin-bottom: .25rem; }
+  :where([data-stijl="nieuw"]) .jump { padding-block: 0; }
+  :where([data-stijl="nieuw"]) .caption { gap: 0; }
+  :where([data-stijl="nieuw"]) .cabinet { --rest: 29.6rem; }
 }
 @media (max-width: 360px) {
   :where([data-stijl="nieuw"]) .head h1 { font-size: 1.25rem; }

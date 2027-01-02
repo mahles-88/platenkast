@@ -718,12 +718,14 @@ groups.stijl = async (t) => {
       return {
         small: taps.filter((e) => { const b = e.getBoundingClientRect(); return b.height < 43.9 || b.width < 43.9; }).map((e) => { const b = e.getBoundingClientRect(); return `${label(e)} ${Math.round(b.width)}x${Math.round(b.height)}`; }),
         faint: texts.map((e) => { const [a, b] = [light(getComputedStyle(e).color), light(behind(e))].sort((x, y) => y - x); return [(a + 0.05) / (b + 0.05), label(e)]; }).filter(([c]) => c < 4.5).map(([c, l]) => `${l} ${c.toFixed(1)}`),
-        red: taps.filter((e) => getComputedStyle(e).backgroundColor === "rgb(200, 32, 26)").length,
+        red: taps.filter((e) => getComputedStyle(e).backgroundColor === "rgb(200, 32, 26)").map((e) => e.textContent),
         wide: document.documentElement.scrollWidth - innerWidth,
       };
     });
     r.small.forEach((x) => small.add(x)); r.faint.forEach((x) => faint.add(x));
-    if (r.red > 1) red.add(`${name}: ${r.red}`);
+    if (r.red.length > 1) red.add(`${name}: ${r.red.join(" en ")}`);
+    if (name.startsWith("toevoegen") && r.red[0] !== "Scan een barcode") red.add(`${name}: scannen is niet rood`);
+    if (/^(shelf|grid)/.test(name) && r.red.length) red.add(`${name}: ${r.red[0]}`);
     if (r.wide > 0) wide.add(`${name}: ${r.wide}px`);
   };
   await t.check("N2", async () => {
@@ -749,8 +751,18 @@ groups.stijl = async (t) => {
     need(!small.size, `tikvlak onder 44 px: ${[...small].join(", ")}`);
   });
   await t.check("N3", async () => need(!faint.size, `contrast onder 4,5: ${[...faint].join(", ")}`));
-  await t.check("N4", async () => need(!red.size, `meer dan één rode knop: ${[...red].join(", ")}`));
+  await t.check("N4", async () => need(!red.size, `rood klopt niet: ${[...red].join(", ")}`));
   await t.check("N5", async () => need(!wide.size, `te breed: ${[...wide].join(", ")}`));
+  await t.check("N7", async () => {
+    const p = await t.open({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" }, "/?stijl=nieuw");
+    await t.call(p, "POST", "signup", { email: `${randomBytes(5).toString("hex")}@example.com`, password: "lang genoeg wachtwoord", name: "Test" });
+    await t.call(p, "POST", "items", { release_id: 1001 });
+    await t.call(p, "PUT", "cabinet", { rows: [2, 2] });
+    await p.evaluate(() => localStorage.setItem("view", "shelf"));
+    await p.reload(); await p.waitForSelector(".caption .open"); await p.evaluate(() => document.fonts.ready);
+    const [menu, ...rest] = await p.evaluate(() => [document.querySelector(".bar nav").getBoundingClientRect().top, ...[".open", "p", ".mini"].map((s) => document.querySelector(`.caption ${s}`).getBoundingClientRect().bottom)]);
+    need(Math.max(...rest) <= menu, `menu begint op ${menu}, titel, artiest en sterren eindigen op ${rest.map(Math.round)}`);
+  });
   await t.check("N6", async () => {
     const p = await t.open({ ...PHONE, reducedMotion: "reduce" }, "/?stijl=nieuw#/voorbeeld");
     await p.waitForSelector(".caption .open");

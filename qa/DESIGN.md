@@ -23,12 +23,13 @@ De app ziet er nog niet zo uit. De overstap gebeurt in één eigen branch. Gebru
 | Naam | Kleur | Waarvoor |
 | --- | --- | --- |
 | Zilver | `#e4e5e5` | Achtergrond |
-| Wit | `#ffffff` | Velden en meldingen |
+| Wit | `#ffffff` | Velden en foutmeldingen |
 | Zwart | `#1a1a1a` | Tekst, logo, sterren, iconen |
 | Grijs | `#555757` | Bijzaken en randen van velden |
+| Lijn | `#cdcfcf` | Lijnen en rustige vlakken |
 | Rood | `#c8201a` | Alleen de belangrijkste knop en het app-icoon |
 
-Rood betekent nooit "fout". Een fout is een zwart teken met duidelijke tekst op wit. Verwijderen is een omlijnde knop die eerst om bevestiging vraagt. Tekst heeft minstens contrast 4,5.
+Rood betekent nooit "fout". Een fout is een zwart teken met duidelijke tekst op wit. Korte melding: zwart met witte tekst. Verwijderen is een omlijnde knop die eerst om bevestiging vraagt. Tekst heeft minstens contrast 4,5.
 
 ## Letter, ruimte en vorm
 - Archivo (SIL OFL), in 34, 28, 20, 16 en 14 px. Nooit kleiner, behalve op de ruggen in de kast. Koppen: dikte 650, breedte 88%, letterafstand -.025em.
