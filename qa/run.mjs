@@ -143,6 +143,7 @@ const groups = {
       await p.touchscreen.tap(mid, y);
       await p.waitForSelector(".tracks li");
     });
+    await t.check("P8", async () => { const odd = (await p.innerText("dialog")).match(/undefined|null|NaN|\[object/); need(!odd, `er staat "${odd}" in de geopende plaat`); });
     await t.check("K3", async () => { await t.landed(p); await t.close(p); need((await p.locator(".flyer").count()) === 0, "losse hoes blijft staan"); });
     const d = await t.open(DESK, "/#/voorbeeld");
     await d.waitForSelector(".caption .open");
@@ -563,13 +564,16 @@ const groups = {
 
   async scherm(t) {
     const bad = [], unnamed = [];
-    await Promise.all([320, 390, 768, 1280].map(async (width) => {
+    await Promise.all([320, 360, 390, 768, 1280].map(async (width) => {
       const p = await t.user({ viewport: { width, height: 800 } }, "/#/", [[1001], [1003, "wants"]]);
       for (const at of ["", "toevoegen", "wantlist", "cijfers", "account", "indelen"]) {
         await p.goto(`${t.app.url}/#/${at}`);
         await p.waitForTimeout(350);
         const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (over > 0) bad.push(`${at || "collectie"} op ${width}: ${over}px`);
+        // Het vaste menu telt niet mee in de breedte van de pagina, dus dat meten we apart.
+        const cut = await p.evaluate(() => [...document.querySelectorAll(".bar nav a")].filter((e) => { const b = e.getBoundingClientRect(); return b.left < 0 || b.right > innerWidth; }).map((e) => e.textContent));
+        if (cut.length) bad.push(`menu op ${width}: ${cut.join(", ")}`);
         unnamed.push(...(await p.evaluate(() => [...document.querySelectorAll("button, a, input, select, textarea")].filter((e) => e.offsetParent && !(e.getAttribute("aria-label") || e.textContent.trim() || e.labels?.length || e.title || e.querySelector("img[alt]:not([alt=''])"))).map((e) => e.outerHTML.slice(0, 80)))));
       }
     }));

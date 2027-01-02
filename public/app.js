@@ -811,7 +811,7 @@ function addScreen() {
   const status = h("p", { class: "lead", role: "status" });
   const answer = h("div", { role: "status" });
   const more = btn("Meer resultaten", null, "quiet");
-  const input = h("input", { type: "search", name: "q", required: true, placeholder: "Artiest, titel, catalogusnummer of barcode", "aria-label": "Zoek op Discogs", value: lastSearch.q });
+  const input = h("input", { type: "search", name: "q", required: true, placeholder: "Artiest, titel of nummer", "aria-label": "Zoek op Discogs", value: lastSearch.q });
   const video = h("video", { playsinline: true, muted: true });
   const lamp = btn("Lamp aan", null, "quiet");
   const tip = h("p", { class: "lead", role: "status" });
@@ -991,6 +991,7 @@ function stats() {
     return rows.length > 0 && h("section", {}, h("h2", {}, title), h("ul", { class: "bars" }, rows.map(([k, n]) => {
       const bar = h("i");
       bar.style.width = `${(n / max) * 100}%`;
+      if (!n) bar.style.minWidth = "0";
       return h("li", {}, h("div", {}, h("span", {}, k), h("span", {}, String(n))), bar);
     })));
   };
@@ -1576,7 +1577,7 @@ async function openRecord(item, source) {
       h("dl", { class: "facts" }, facts.map(([k, v]) => [h("dt", {}, k), h("dd", {}, String(v))])),
       tracks,
       listening,
-      r.url && h("p", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, "Bekijk op Discogs")),
+      r.url ? h("p", {}, h("a", { href: r.url, target: "_blank", rel: "noopener" }, "Bekijk op Discogs")) : "",
     );
   } catch (e) {
     offer.textContent = "De prijs is nu niet op te halen.";
