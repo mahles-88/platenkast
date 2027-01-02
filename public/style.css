@@ -63,6 +63,9 @@ span.cover { display: grid; place-items: center; padding: 1rem; text-align: cent
 .crate .cover { margin-bottom: .5rem; }
 .crate strong, .crate span { overflow-wrap: anywhere; }
 .crate strong { display: block; line-height: 1.2; }
+.buy { display: inline-block; padding: .5rem 0; font-weight: 600; text-underline-offset: .2em; }
+.buy:hover { color: var(--accent); }
+.shops { display: grid; gap: .5rem; }
 .mini { display: flex; gap: .1rem; margin-top: .2rem; }
 .star { fill: var(--mid); }
 .star.on { fill: var(--accent); }
