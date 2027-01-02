@@ -1,7 +1,8 @@
 import { json } from "./http.js";
 import { limit } from "./auth.js";
 import { log } from "./admin.js";
-import { listItems } from "./library.js";
+import { client } from "./discogs.js";
+import { listItems, toResult } from "./library.js";
 import { checkPhoto, month, readPhoto, TOTAL } from "./identify.js";
 import { checkSection } from "./sections.js";
 
@@ -106,7 +107,8 @@ export function matchRecords(records, collection, section) {
       if (catno.length >= 4 && /\d/.test(catno) && catno === k.catno) score = Math.max(score, 0.5 + score / 2) + 0.1;
       return { id: k.id, score };
     }).filter((x) => x.score >= MAYBE).sort((a, b) => b.score - a.score);
-    return { text: [r.artist, r.title].map((s) => s.trim().slice(0, 150)).filter(Boolean).join(", "), certain: r.certain, ranked };
+    const read = Object.fromEntries(["artist", "title", "catno"].map((k) => [k, r[k].trim().slice(0, 150)]));
+    return { read: { text: [read.artist, read.title].filter(Boolean).join(", "), ...read }, certain: r.certain, ranked };
   });
   reads.sort((a, b) => (b.ranked[0]?.score ?? 0) - (a.ranked[0]?.score ?? 0));
 
@@ -118,7 +120,7 @@ export function matchRecords(records, collection, section) {
   const open = [];
   for (const r of reads) {
     const [first, second] = r.ranked;
-    if (!first) out.missing.push(r.text);
+    if (!first) out.missing.push(r.read);
     else if (r.certain && first.score >= SURE && first.score - (second?.score ?? 0) >= CLEAR) {
       const item = copyOf(first.id);
       if (!item) continue; // dezelfde plaat twee keer gelezen
@@ -128,8 +130,31 @@ export function matchRecords(records, collection, section) {
   }
   for (const r of open) {
     const options = r.ranked.map((x) => copyOf(x.id)).filter(Boolean).slice(0, 3).map((i) => i.id);
-    if (options.length) out.doubt.push({ text: r.text, options });
-    else out.missing.push(r.text);
+    if (options.length) out.doubt.push({ ...r.read, options });
+    else out.missing.push(r.read);
   }
   return out;
+}
+
+/**
+ * Zoekt een gelezen plaat op bij Discogs. `exact` als het nummer op de rug precies één persing aanwijst;
+ * anders kiest de gebruiker, want aan artiest en titel zie je niet welke persing het is.
+ */
+export async function findRecord(env, user, params) {
+  const [artist, title, catno] = ["artist", "title", "catno"].map((k) => (params.get(k) ?? "").trim().slice(0, 150));
+  const q = `${artist} ${title}`.trim();
+  if (!q) return json({ results: [], exact: false });
+  const discogs = await client(env, user);
+  const plain = (s) => normal(s).replaceAll(" ", "");
+  const number = plain(catno);
+  const wanted = shingles(q);
+  let pressings = [];
+  if (number.length >= 4 && /\d/.test(number)) {
+    const { results = [] } = await discogs.search({ catno, ...(artist && { artist }), per_page: 6 });
+    pressings = results.map(toResult).filter((r) => plain(r.catno) === number && alike(wanted, shingles(r.title.replace(" - ", " "))) >= MAYBE);
+  }
+  if (pressings.length === 1) return json({ results: pressings, exact: true });
+  const { results = [] } = await discogs.search({ q, per_page: 6 });
+  const all = new Map([...pressings, ...results.map(toResult)].map((r) => [r.release_id, r]));
+  return json({ results: [...all.values()].slice(0, 6), exact: false });
 }

@@ -50,8 +50,9 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | E2 | Zoeken beweegt de kast naar de plaat en noemt het vak | Auto |
 | E3 | Vak maken en een hele groep platen erin zetten | Auto |
 | E4 | Foto van de kast geeft een voorstel; aanpassen en bewaren werkt | Auto |
-| E5 | Foto van een vak zet herkende platen erin en noemt wat niet gevonden is | Auto |
+| E5 | Foto van een vak zet herkende platen erin en noemt wat niet in je collectie staat | Auto |
 | E6 | Bij twijfel kies je zelf; ongedaan maken zet alles terug | Auto |
+| E7 | Een ontbrekende plaat van de foto toevoegen; hij komt meteen in het vak | Auto |
 | S1 | Niets steekt buiten beeld op 320, 390, 768 en 1280 pixels | Auto |
 | S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
 | S3 | Alles werkt met minder beweging ingeschakeld | Auto |

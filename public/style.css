@@ -334,9 +334,13 @@ html:has(dialog[open]) { overflow: hidden; }
 .bay-head { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
 .bay-head .link { flex: none; }
 .question { display: grid; gap: .5rem; padding-block: .8rem; border-block: 2px solid var(--mid); }
-.question .crate { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.bay-panel details ul { padding: .4rem 0 0 1.2rem; }
-.bay-panel summary { cursor: pointer; font-weight: 600; padding: .3rem 0; }
+.question .crate.small { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.missing > ul { list-style: none; }
+.missing > ul > li { padding-block: .5rem; border-bottom: 2px solid var(--mid); }
+.missing-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.missing-row span { min-width: 0; overflow-wrap: anywhere; }
+.missing-row .btn { flex: none; }
+.crate.choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .bay-hint { text-align: center; margin-bottom: .5rem; }
 .cabinet-links { display: flex; justify-content: center; align-items: center; gap: 1.5rem; font-weight: 600; }
 .cabinet-links a { padding: .3rem 0; text-underline-offset: .2em; }
