@@ -296,6 +296,21 @@ const groups = {
       await p.waitForFunction((n) => document.querySelectorAll(".strip li").length === n, loose);
     });
     await t.check("E8", async () => {
+      // Het langste wat past, als naam van een plek in de kast en van een los vak.
+      const q = await t.user({ viewport: { width: 390, height: 800 } }, "/#/", [[1001]]);
+      await t.call(q, "PUT", "cabinet", { rows: [2, 2] });
+      await t.call(q, "POST", "sections", { name: "W".repeat(60) });
+      const { sections } = await t.call(q, "GET", "items");
+      await t.call(q, "PUT", `sections/${sections[0].id}`, { name: "M".repeat(60) });
+      await q.goto(`${t.app.url}/#/indelen`); await q.reload();
+      for (const name of ["MMM", "WWW"]) {
+        await q.click(`[data-drop="${sections[name === "MMM" ? 0 : 4].id}"]`);
+        await q.waitForSelector(`.tray h2:has-text('${name}')`);
+        const over = await q.evaluate(() => Math.max(document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll(".tray *, .loose *")].filter((e) => !e.closest(".strip")).map((e) => e.getBoundingClientRect().right - innerWidth)));
+        need(over <= 0, `indelen is ${over}px te breed`);
+      }
+    });
+    await t.check("E9", async () => {
       const d = await t.open(DESK, "/#/voorbeeld");
       await d.click(".switch >> text=Kast");
       await bay(d, "Elektronisch").click();

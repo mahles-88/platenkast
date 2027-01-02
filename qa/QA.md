@@ -43,7 +43,8 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | E5 | Foto van een vak zet herkende platen erin en noemt wat niet in je collectie staat | Auto |
 | E6 | Bij twijfel kies je zelf; ongedaan maken zet alles terug | Auto |
 | E7 | Een ontbrekende plaat van de foto toevoegen; hij komt meteen in het vak | Auto |
-| E8 | Stapel met de muis slepen, buiten de kast loslaten, en aantikken met het toetsenbord | Auto |
+| E8 | Een heel lange vaknaam past op de telefoon | Auto |
+| E9 | Stapel met de muis slepen, buiten de kast loslaten, en aantikken met het toetsenbord | Auto |
 | S1 | Niets steekt buiten beeld op 320, 390, 768 en 1280 pixels | Auto |
 | S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
 | S3 | Alles werkt met minder beweging ingeschakeld | Auto |

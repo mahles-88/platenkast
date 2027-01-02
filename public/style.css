@@ -265,6 +265,11 @@ html:has(dialog[open]) { overflow: hidden; }
 .over .wall.back { background: #f3c3b1; }
 .bay.over button { box-shadow: inset 0 0 0 4px var(--accent); }
 .ready .bay button { box-shadow: inset 0 0 0 2px var(--accent); }
+.bay-panel, .bay-head > div { min-width: 0; }
+.bay-panel { grid-template-columns: minmax(0, 1fr); }
+.tray h2 { max-height: 2.2em; overflow: hidden; }
+.loose { min-width: 0; max-width: 100%; }
+.loose button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .loose-row { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-bottom: .8rem; }
 .loose button { min-height: 2.6rem; padding: .3rem 1rem; border: 0; border-radius: 2rem; background: var(--mid); font-weight: 600; }
 .loose [aria-pressed="true"] { background: var(--ink); color: var(--white); }
