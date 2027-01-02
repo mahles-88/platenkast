@@ -63,6 +63,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | E7 | Een ontbrekende plaat van de foto toevoegen; hij komt meteen in het vak | Auto |
 | E8 | Een heel lange vaknaam past op de telefoon | Auto |
 | E9 | Stapel met de muis slepen, buiten de kast loslaten, en aantikken met het toetsenbord | Auto |
+| E10 | Bij elke fotoknop van de kast staat dat Claude van Anthropic de foto leest | Auto |
 | S1 | Niets steekt buiten beeld op 320, 390, 768 en 1280 pixels | Auto |
 | S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
 | S3 | Alles werkt met minder beweging ingeschakeld | Auto |
