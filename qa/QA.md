@@ -23,6 +23,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | P3 | Notitie wordt bewaard | Auto |
 | P4 | Plaat verwijderen | Auto |
 | P5 | Cijfers en draaigeschiedenis kloppen | Auto |
+| P6 | Een notitie zonder verbinding gaat niet verloren en wordt alsnog bewaard | Auto |
 | Z1 | Zoeken, op de wantlist zetten en aan de collectie toevoegen | Auto |
 | Z2 | Foto herkent de plaat en telt één scan af | Auto |
 | Z3 | Na 10 scans in een maand is het op | Auto |
