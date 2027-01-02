@@ -1,6 +1,7 @@
 /**
  * Zoekt fragmenten van 30 seconden via de openbare zoekdienst van Apple.
  * Dit gebeurt in de browser: Apple weert zoekopdrachten vanaf servers.
+ * Zonder `media=music`: daarmee stuurt Apple een iPhone door naar de Muziek-app en mislukt het verzoek.
  * Bij twijfel liever geen fragment dan een verkeerd fragment.
  */
 const API = "https://itunes.apple.com";
@@ -43,11 +44,11 @@ const safe = (url, host) => {
 };
 
 async function search({ artist, title, tracks }) {
-  const albums = await ask(`search?${new URLSearchParams({ term: `${artist} ${title}`, media: "music", entity: "album", country: "NL", limit: 25 })}`);
+  const albums = await ask(`search?${new URLSearchParams({ term: `${artist} ${title}`, entity: "album", country: "NL", limit: 25 })}`);
   const album = albums.find((a) => sameArtist(a.artistName ?? "", artist) && core(a.collectionName ?? "") === core(title));
   const songs = album
     ? await ask(`lookup?id=${Number(album.collectionId)}&entity=song&country=NL`)
-    : (await ask(`search?${new URLSearchParams({ term: artist, media: "music", entity: "song", attribute: "artistTerm", country: "NL", limit: 200 })}`)).filter((s) => sameArtist(s.artistName ?? "", artist));
+    : (await ask(`search?${new URLSearchParams({ term: artist, entity: "song", attribute: "artistTerm", country: "NL", limit: 200 })}`)).filter((s) => sameArtist(s.artistName ?? "", artist));
 
   const byTitle = new Map();
   for (const s of songs) {

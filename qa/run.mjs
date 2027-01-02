@@ -1,0 +1,329 @@
+// Browsertests van alle functies. Gebruik: npm run qa [groep ...]   of   npm run qa -- --live
+// Zonder --live draait alles tegen de demo met een nagebootste Discogs. De nummers staan in qa/QA.md.
+import { createRequire } from "node:module";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import { startApp } from "../scripts/demo.js";
+
+// Uit het project als het daar staat (GitHub), anders de algemene installatie.
+const load = (from) => { try { return createRequire(from)("playwright"); } catch { return null; } };
+const { chromium, devices } = load(import.meta.url) ?? load("/usr/lib/");
+const LIVE = "https://platenkast.mahles.nl";
+const live = process.argv.includes("--live");
+const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const shots = process.env.QA_SHOTS ?? mkdtempSync(join(tmpdir(), "platenkast-qa-"));
+mkdirSync(shots, { recursive: true });
+
+const PHONE = { ...devices["iPhone 14"], defaultBrowserType: undefined };
+const DESK = { viewport: { width: 1280, height: 850 } };
+const results = [];
+const need = (ok, text) => { if (!ok) throw new Error(text); };
+// Een plaatje van 1 pixel en één seconde stilte
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const wav = Buffer.alloc(8044, 128);
+wav.write("RIFF", 0); wav.writeUInt32LE(8036, 4); wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write("data", 36); wav.writeUInt32LE(8000, 40);
+
+/** Alles wat een groep nodig heeft: pagina's openen, de API aanroepen en onderdelen afvinken. */
+function kit(browser, app) {
+  const t = { app, page: null };
+  t.open = async (options = DESK, path = "/") => {
+    const p = await (await browser.newContext(options)).newPage();
+    p.setDefaultTimeout(8000);
+    p.on("pageerror", (e) => results.push(["X1", false, `fout in de pagina: ${e.message}`]));
+    p.on("console", (m) => m.type() === "error" && /Content Security Policy|Refused to/.test(m.text()) && results.push(["X1", false, m.text().slice(0, 200)]));
+    await p.goto(app.url + path);
+    return (t.page = p);
+  };
+  t.call = (p, method, path, data) => p.evaluate(async ([m, u, d]) => {
+    const r = await fetch(`/api/${u}`, { method: m, headers: { "Content-Type": "application/json" }, body: m === "GET" ? undefined : JSON.stringify(d ?? {}) });
+    return { status: r.status, ...(await r.json().catch(() => ({}))) };
+  }, [method, path, data]);
+  t.user = async (options, path, releases = []) => {
+    const p = await t.open(options);
+    const r = await t.call(p, "POST", "signup", { email: `${randomBytes(5).toString("hex")}@example.com`, password: "lang genoeg wachtwoord", name: "Test" });
+    need(r.status === 201, `account maken gaf ${r.status}`);
+    for (const [release_id, list] of releases) await t.call(p, "POST", "items", { release_id, list });
+    await p.goto(app.url + path);
+    await p.reload();
+    return p;
+  };
+  t.discogs = async (options) => {
+    const p = await t.open(options);
+    await p.click("text=Inloggen met Discogs");
+    await p.click("text=Toestaan");
+    await p.waitForSelector(".caption .open");
+    return p;
+  };
+  t.landed = (p) => p.waitForFunction(() => document.querySelector("dialog")?.open && !document.querySelector(".flyer"));
+  t.close = async (p) => { await p.click(".close"); await p.waitForFunction(() => !document.querySelector("dialog").open); };
+  t.check = async (id, fn) => {
+    try {
+      results.push([id, true, (await fn()) ?? ""]);
+    } catch (e) {
+      const file = join(shots, `${id}.png`);
+      await t.page?.screenshot({ path: file, timeout: 4000 }).catch(() => {});
+      results.push([id, false, `${e.message.split("\n")[0]} (beeld: ${file})`]);
+    }
+  };
+  return t;
+}
+
+const groups = {
+  async account(t) {
+    let p = await t.open(PHONE);
+    const mail = "nieuw@example.com", pass = "lang genoeg wachtwoord";
+    await t.check("A1", async () => {
+      await p.tap("text=Nog geen account?");
+      await p.fill("[name=name]", "Nieuw"); await p.fill("[name=email]", mail); await p.fill("[name=password]", pass);
+      await p.tap("button:has-text('Account maken')");
+      await p.waitForSelector("nav");
+    });
+    await t.check("A2", async () => {
+      await p.goto(`${t.app.url}/#/account`);
+      await p.tap("text=Uitloggen");
+      await p.waitForSelector(".door");
+      await p.fill("[name=email]", mail); await p.fill("[name=password]", "helemaal verkeerd");
+      await p.tap("button:has-text('Inloggen')");
+      await p.waitForFunction(() => document.querySelector(".error")?.textContent);
+      await p.fill("[name=password]", pass);
+      await p.tap("button:has-text('Inloggen')");
+      await p.waitForSelector("nav");
+    });
+    await t.check("A5", async () => {
+      await p.goto(`${t.app.url}/#/account`);
+      p.on("dialog", (d) => d.accept());
+      await p.tap("text=Account verwijderen");
+      await p.waitForSelector(".door");
+      const r = await t.call(p, "POST", "login", { email: mail, password: pass });
+      need(r.status === 401, `inloggen na verwijderen gaf ${r.status}`);
+    });
+    await t.check("A3", async () => {
+      p = await t.discogs(DESK);
+      const { items } = await t.call(p, "GET", "items");
+      need(items.filter((i) => i.list === "collection").length === 12 && items.filter((i) => i.list === "wants").length === 2, `${items.length} platen na koppelen`);
+    });
+    await t.check("A4", async () => {
+      const r = await p.evaluate(async () => { const r = await fetch("/api/export"); return [r.headers.get("content-type"), (await r.text()).trim().split("\n").length]; });
+      need(r[0].includes("csv") && r[1] === 15, `export: ${r}`);
+    });
+  },
+
+  async kast(t) {
+    const p = await t.open(PHONE, "/#/voorbeeld");
+    await p.waitForSelector(".caption .open");
+    await p.waitForTimeout(600);
+    const lift = () => p.evaluate(() => Math.max(...[...document.querySelectorAll(".shelf-box")].map((e) => Number(e.style.getPropertyValue("--lift")) || 0)));
+    const isOpen = () => p.evaluate(() => document.querySelector("dialog").open);
+    const box = await p.locator(".shelf").boundingBox(), y = box.y + box.height / 2, mid = p.viewportSize().width / 2;
+    const cdp = await p.context().newCDPSession(p);
+    await t.check("K1", async () => {
+      const at = () => p.evaluate(() => document.querySelector(".shelf").scrollLeft);
+      const before = await at();
+      const touch = (type, x) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+      await touch("touchStart", mid + 150);
+      for (let i = 1; i <= 14; i++) { await touch("touchMove", mid + 150 - i * 21); await p.waitForTimeout(16); }
+      await touch("touchEnd");
+      await p.waitForTimeout(1000);
+      need(Math.abs((await at()) - before) > 100, "vegen verschuift de kast niet");
+      need(!(await isOpen()), "vegen opende een plaat");
+    });
+    await t.check("K2", async () => {
+      await p.touchscreen.tap(mid + 75, y);
+      await p.waitForTimeout(2300);
+      need((await lift()) > 0.95 && !(await isOpen()), "eerste tik draait de plaat niet");
+      await p.touchscreen.tap(mid, y);
+      await p.waitForSelector(".tracks li");
+    });
+    await t.check("K3", async () => { await t.landed(p); await t.close(p); need((await p.locator(".flyer").count()) === 0, "losse hoes blijft staan"); });
+    const d = await t.open(DESK, "/#/voorbeeld");
+    await d.waitForSelector(".caption .open");
+    await t.check("K4", async () => {
+      const b = await d.locator(".shelf").boundingBox();
+      await d.waitForTimeout(800);
+      await d.mouse.move(700, b.y + b.height / 2);
+      await d.waitForFunction(() => [...document.querySelectorAll(".shelf-box")].some((e) => Number(e.style.getPropertyValue("--lift")) > 0.95));
+    });
+    await t.check("K5", async () => {
+      await d.click("text=Raster");
+      const all = await d.locator(".crate > li").count();
+      await d.fill("[type=search]", await d.locator(".crate strong").first().textContent());
+      await d.waitForFunction((n) => document.querySelectorAll(".crate > li").length < n, all);
+      need((await d.locator(".crate > li").count()) > 0, "zoeken vindt niets");
+    });
+  },
+
+  async platen(t) {
+    const p = await t.user(PHONE, "/#/", [[1001], [1002]]);
+    await p.tap("text=Raster");
+    await p.locator(".crate button").first().tap();
+    await p.waitForSelector(".tracks li");
+    await t.landed(p);
+    const first = async () => (await t.call(p, "GET", "items")).items;
+    await t.check("P1", async () => { await p.locator(".rate label").nth(3).tap(); await p.waitForTimeout(400); need((await first()).some((i) => i.rating === 4), "rating niet bewaard"); });
+    await t.check("P2", async () => {
+      await p.tap("text=Ik draai deze nu"); await p.waitForSelector(".plays:has-text('1 keer gedraaid')");
+      await p.tap("text=Ongedaan maken"); await p.waitForSelector(".plays:has-text('Nog niet gedraaid')");
+      await p.tap("text=Ik draai deze nu"); await p.waitForSelector(".plays:has-text('1 keer gedraaid')");
+    });
+    await t.check("P3", async () => { await p.fill("textarea", "Gekocht op de markt"); await p.locator("textarea").blur(); await p.waitForSelector("text=Notitie bewaard"); need((await first()).some((i) => i.note === "Gekocht op de markt"), "notitie niet bewaard"); });
+    await t.check("P5", async () => { await t.close(p); await p.tap("nav >> text=Cijfers"); await p.waitForSelector("text=Je hebt 2 platen"); await p.waitForSelector("text=Draaigeschiedenis"); });
+    await t.check("P4", async () => {
+      await p.tap("nav >> text=Collectie");
+      p.on("dialog", (x) => x.accept());
+      await p.locator(".crate button, .caption .open").first().tap();
+      await p.waitForSelector(".tracks li"); await t.landed(p);
+      await p.tap("text=Uit collectie verwijderen");
+      await p.waitForFunction(() => !document.querySelector("dialog").open);
+      need((await first()).length === 1, "plaat niet verwijderd");
+    });
+  },
+
+  async zoeken(t) {
+    const p = await t.user(PHONE, "/#/toevoegen");
+    await t.check("Z1", async () => {
+      await p.fill("[type=search]", "loaded"); await p.keyboard.press("Enter");
+      await p.waitForSelector(".results li");
+      await p.locator(".results >> text=Wantlist").first().tap(); await p.waitForSelector("text=Op je wantlist");
+      await p.locator(".results li").first().locator("text=Toevoegen").tap(); await p.waitForSelector("text=In je collectie");
+    });
+    const photo = async () => { const [f] = await Promise.all([p.waitForEvent("filechooser"), p.tap("text=Maak een foto")]); await f.setFiles({ name: "hoes.png", mimeType: "image/png", buffer: PIXEL }); };
+    await t.check("Z2", async () => {
+      t.app.mock.state.guesses = [{ artist: "Miles Davis", title: "Kind Of Blue", catno: "", barcode: "" }];
+      await p.reload(); await p.waitForSelector("text=Maak een foto");
+      await photo();
+      await p.waitForSelector(".results li:has-text('Kind Of Blue')");
+      await p.waitForSelector(".snap strong:has-text('9')");
+    });
+    await t.check("Z3", async () => {
+      for (let i = 0; i < 9; i++) await t.call(p, "POST", "identify", { image: "/9j/AAAA" });
+      const r = await t.call(p, "POST", "identify", { image: "/9j/AAAA" });
+      need(r.status === 429, `elfde scan gaf ${r.status}`);
+    });
+  },
+
+  async wantlist(t) {
+    const p = await t.user(PHONE, "/#/wantlist", [[1003, "wants"], [1005, "wants"]]);
+    await t.check("W1", async () => {
+      await p.waitForSelector(".buy");
+      const links = await p.locator(".buy").evaluateAll((a) => a.map((x) => x.href));
+      need(links.length === 2 && links.every((u) => /^https:\/\/www\.discogs\.com\/sell\/release\/\d+$/.test(u)), `kooplinks: ${links}`);
+      await p.waitForSelector(".price:has-text('17,50')");
+    });
+    await t.check("W2", async () => {
+      await p.locator(".crate button").first().tap(); await p.waitForSelector(".tracks li"); await t.landed(p);
+      const text = await p.innerText(".shops");
+      need(/30 dagen/.test(text) && /jaar/.test(text), "prijsverloop ontbreekt");
+      const hosts = await p.locator(".shops a").evaluateAll((a) => a.map((x) => new URL(x.href).hostname));
+      need(hosts.join() === "www.discogs.com,www.bol.com,www.marktplaats.nl", `winkels: ${hosts}`);
+    });
+    await t.check("W3", async () => { await p.tap("text=Gekocht, zet in collectie"); await p.waitForFunction(() => !document.querySelector("dialog").open); const { items } = await t.call(p, "GET", "items"); need(items.filter((i) => i.list === "wants").length === 1 && items.filter((i) => i.list === "collection").length === 1, "plaat niet verhuisd"); });
+    await t.check("W4", async () => {
+      const at = (auth) => fetch(`${t.app.url}/api/cron`, { headers: auth ? { Authorization: auth } : {} }).then((r) => r.status);
+      need((await at()) === 404 && (await at("Bearer fout")) === 404 && (await at("Bearer demo-cron")) === 200, "dagelijkse meting is niet goed afgeschermd");
+    });
+  },
+
+  async luisteren(t) {
+    const p = await t.open(DESK);
+    await p.route("https://itunes.apple.com/**", (r) => r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { results: r.request().url().includes("/lookup") ? [1, 2, 4].map((i) => ({ wrapperType: "track", trackName: `Demotrack ${i}`, previewUrl: `https://audio-ssl.itunes.apple.com/${i}.wav` })) : [{ artistName: "Kraftwerk", collectionName: "Autobahn", collectionId: 5, collectionViewUrl: "https://music.apple.com/nl/album/5" }] } }));
+    await p.route("https://audio-ssl.itunes.apple.com/**", (r) => r.fulfill({ body: wav, contentType: "audio/wav" }));
+    await p.route("https://www.youtube-nocookie.com/**", (r) => r.fulfill({ body: "video", contentType: "text/html" }));
+    await p.click("text=Inloggen met Discogs"); await p.click("text=Toestaan"); await p.waitForSelector(".caption .open");
+    await p.click("text=Raster"); await p.click(".crate button:has-text('Autobahn')");
+    await t.check("L1", async () => { await p.waitForSelector(".play"); await p.click("text=Luister fragmenten"); await p.waitForSelector(".tracks .current"); });
+    await t.check("L2", async () => { await p.click("text=Demovideo"); await p.waitForSelector("iframe"); need((await p.locator(".tracks .current").count()) === 0, "fragment speelt door onder de video"); });
+    await t.check("L3", async () => { await t.close(p); await p.waitForFunction(() => !document.querySelector("iframe")); });
+  },
+
+  async beheer(t) {
+    const p = await t.open(DESK, "/#/beheer/demo-code");
+    await t.check("B1", async () => { await p.click("text=Inloggen met Discogs"); await p.click("text=Toestaan"); await p.waitForSelector(".people button"); await p.waitForSelector(".feed li"); });
+    await t.check("B2", async () => {
+      // De waarde komt pas binnen als het bijwerken met Discogs klaar is.
+      await p.waitForFunction(() => /waard/.test(document.querySelector(".people")?.innerText)).catch(() => { throw new Error("collectiewaarde ontbreekt"); });
+    });
+    await t.check("B3", async () => {
+      const g = await t.user(PHONE, "/#/beheer");
+      await g.waitForFunction(() => location.hash === "#/account");
+      need((await g.locator("text=Beheer openen").count()) === 0, "gewone gebruiker ziet beheer");
+      for (const at of ["admin", "admin/users", "admin/events"]) need((await t.call(g, "GET", at)).status >= 400, `${at} is open voor iedereen`);
+    });
+  },
+
+  async scherm(t) {
+    const bad = [], unnamed = [];
+    await Promise.all([320, 390, 768, 1280].map(async (width) => {
+      const p = await t.user({ viewport: { width, height: 800 } }, "/#/", [[1001], [1003, "wants"]]);
+      for (const at of ["", "toevoegen", "wantlist", "cijfers", "account"]) {
+        await p.goto(`${t.app.url}/#/${at}`);
+        await p.waitForTimeout(350);
+        const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        if (over > 0) bad.push(`${at || "collectie"} op ${width}: ${over}px`);
+        unnamed.push(...(await p.evaluate(() => [...document.querySelectorAll("button, a, input, select, textarea")].filter((e) => e.offsetParent && !(e.getAttribute("aria-label") || e.textContent.trim() || e.labels?.length || e.title || e.querySelector("img[alt]:not([alt=''])"))).map((e) => e.outerHTML.slice(0, 80)))));
+      }
+    }));
+    await t.check("S1", async () => need(!bad.length, `te breed: ${bad.join(", ")}`));
+    await t.check("S2", async () => need(!unnamed.length, `zonder naam: ${[...new Set(unnamed)].join(" ")}`));
+    await t.check("S3", async () => {
+      const p = await t.open({ ...PHONE, reducedMotion: "reduce" }, "/#/voorbeeld");
+      await p.waitForSelector(".caption .open"); await p.tap(".caption .open"); await p.waitForSelector(".tracks li"); await t.landed(p); await t.close(p);
+    });
+  },
+};
+
+/** De echte site: maakt één testaccount aan en verwijdert dat altijd weer. */
+async function online(t) {
+  await t.check("O1", async () => {
+    const r = await fetch(`${LIVE}/`); const h = r.headers;
+    need(r.status === 200 && h.get("content-security-policy") && h.get("cache-control")?.includes("no-store") && !h.get("x-robots-tag"), `status ${r.status} of beveiligingsregels ontbreken`);
+  });
+  await t.check("O2", async () => { for (const at of ["items", "prices", "admin", "export"]) { const s = (await fetch(`${LIVE}/api/${at}`)).status; need(s === 401, `${at} zonder login gaf ${s}`); } need((await fetch(`${LIVE}/api/cron`)).status === 404, "dagelijkse meting is open"); });
+  const p = await t.open(PHONE);
+  let made = false;
+  try {
+    await t.check("O3", async () => { const r = await t.call(p, "POST", "signup", { email: `qa-${randomBytes(6).toString("hex")}@example.com`, password: randomBytes(12).toString("hex"), name: "QA-test" }); made = r.status === 201; need(made, `account maken gaf ${r.status}`); });
+    if (!made) return;
+    await t.check("O4", async () => { const r = await t.call(p, "GET", "search?q=kind%20of%20blue%20miles%20davis"); need(r.results?.length, `zoeken gaf ${r.status} ${r.message ?? ""}`); });
+    await t.check("O5", async () => {
+      const r = await t.call(p, "POST", "items", { release_id: 249504, list: "wants" }); need(r.status === 201, `toevoegen gaf ${r.status} ${r.message ?? ""}`);
+      const { prices } = await t.call(p, "GET", "prices"); need(prices?.[0]?.lowest > 0, "geen prijs van Discogs");
+      await p.goto(`${LIVE}/#/wantlist`); await p.reload(); await p.waitForSelector(".price b");
+      return `vanaf ${prices[0].lowest} euro`;
+    });
+    await t.check("O6", async () => { await p.locator(".crate button").first().tap(); await p.waitForSelector(".tracks li"); await t.landed(p); need(await p.evaluate(() => [...document.querySelectorAll("dialog img")].some((i) => i.naturalWidth > 1)), "hoes laadt niet"); });
+  } finally {
+    if (made) await t.check("O7", async () => { const r = await t.call(p, "DELETE", "account"); need(r.status === 200, `TESTACCOUNT STAAT ER NOG: ${r.status}`); need((await t.call(p, "GET", "me")).user === null, "nog ingelogd"); });
+  }
+}
+
+const started = Date.now();
+const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+if (live) await online(kit(browser, { url: LIVE }));
+else {
+  const names = Object.keys(groups).filter((n) => !only.length || only.includes(n));
+  const queue = names.map((name, i) => [name, 8900 + i * 2]);
+  // Drie groepen tegelijk, elk met een eigen app en database.
+  await Promise.all([0, 1, 2].map(async () => {
+    for (let job; (job = queue.shift()); ) {
+      const [name, port] = job;
+      let app;
+      try {
+        app = await startApp({ port, mockPort: port + 1, pageSize: 50 });
+        await groups[name](kit(browser, app));
+      } catch (e) {
+        results.push([name, false, `groep brak af: ${e.message.split("\n")[0]}`]);
+      } finally {
+        await app?.stop();
+      }
+    }
+  }));
+}
+await browser.close();
+results.sort((a, b) => a[0].localeCompare(b[0]));
+for (const [id, ok, note] of results) console.log(`${ok ? "goed" : "FOUT"}  ${id}${note ? `  ${note}` : ""}`);
+const wrong = results.filter((r) => !r[1]).length;
+console.log(`\n${results.length - wrong} goed, ${wrong} fout, ${Math.round((Date.now() - started) / 1000)} s`);
+process.exit(wrong ? 1 : 0);
