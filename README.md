@@ -7,6 +7,7 @@ Je platencollectie in de browser. Maak een account met e-mail of log in met Disc
 - Collectie, ratings en wantlist lopen gelijk met Discogs zodra je koppelt. Notities en draaibeurten staan alleen hier.
 - Zonder koppeling werkt alles lokaal; later kun je die platen alsnog op Discogs zetten.
 
+- Zet een prijsalarm op een plaat op je wantlist: staat hij op Discogs te koop voor jouw bedrag of minder, dan zie je een melding in de app. Zonder verzendkosten, en los van de staat van de plaat.
 - Open een plaat om fragmenten van Apple Music of video's van YouTube te beluisteren. De browser zoekt daarvoor artiest en titel op bij Apple; YouTube laadt pas als je op een video klikt.
 
 ## Proberen
@@ -29,7 +30,7 @@ Tests: `npm test`. Lokaal met de echte Discogs: kopieer `.env.example` naar `.en
 
 ## Testen
 
-Nieuwe dingen gaan eerst naar de branch `testing`. Die staat op https://test.platenkast.mahles.nl, met een eigen database, dus accounts en platen staan los van de echte site. Koppelen met Discogs gaat daar wel naar je echte Discogs-account. Na akkoord gaat `testing` naar `main`. De dagelijkse prijsmeting draait alleen op de echte site; op de testsite wordt gemeten als je de wantlist opent.
+Nieuwe dingen gaan eerst naar de branch `testing`. Die staat op https://test.platenkast.mahles.nl, met een eigen database, dus accounts en platen staan los van de echte site. Koppelen met Discogs gaat daar wel naar je echte Discogs-account. Na akkoord gaat `testing` naar `main`. De dagelijkse prijsmeting draait alleen op de echte site; op de testsite wordt gemeten als je de wantlist opent. Een alarm meet ook zodra je het instelt: kies een bedrag boven de huidige prijs en de melding komt meteen.
 
 ## Opbouw
 
@@ -39,6 +40,7 @@ Nieuwe dingen gaan eerst naar de branch `testing`. Die staat op https://test.pla
 - `public/shelf.js`: het 3D-schap, met CSS-transforms op gewoon horizontaal scrollen
 - `src/admin.js`: beheerpagina en activiteiten (90 dagen bewaard)
 - `src/prices.js`: meet dagelijks de laagste vraagprijs op Discogs voor platen op wantlists, voor het verloop over 30 dagen en een jaar
+- `src/alerts.js`: het prijsalarm. Een melding toont alleen een bedrag dat hooguit tien minuten eerder bij Discogs is opgehaald. Platen met een alarm gaan voor in de dagelijkse meting, met hooguit 40 van de 50 plekken
 - `migrations/`: databaseschema
 - `scripts/mock-discogs.js`: de nagebootste Discogs voor demo en tests
 

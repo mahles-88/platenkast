@@ -291,6 +291,103 @@ function priceTrend(id) {
   };
   return [row("Afgelopen 30 dagen", p.month, 30), row("Afgelopen jaar", p.year, 365)];
 }
+/* Prijsalarm: meldingen van platen die op of onder je grens te koop staan. De server haalt de prijs daarvoor vers op. */
+let alerts = [];
+let alertTicket = 0;
+async function loadAlerts() {
+  const mine = ++alertTicket;
+  let fresh = [];
+  try {
+    if (wants().some((i) => i.alert)) fresh = (await api("POST", "alerts")).alerts;
+  } catch {
+    // Zonder verse prijs geen bedrag.
+    fresh = alerts.map((a) => ({ ...a, price: null }));
+  }
+  if (mine !== alertTicket) return;
+  alerts = fresh;
+  drawAlerts();
+}
+const openAlerts = () => alerts.map((a) => [a, wants().find((i) => i.release_id === a.release_id)]).filter(([, item]) => item);
+async function seeAlert(id) {
+  await api("PUT", `alerts/${id}/seen`);
+  alerts = alerts.filter((a) => a.release_id !== id);
+  drawAlerts();
+}
+function drawAlerts() {
+  const open = openAlerts();
+  const badge = document.getElementById("badge");
+  if (badge) {
+    badge.textContent = open.length || "";
+    badge.setAttribute("aria-label", count(open.length, "melding", "meldingen"));
+    badge.hidden = !open.length;
+  }
+  const box = document.getElementById("alerts");
+  if (!box) return;
+  if (!open.length) return box.replaceChildren();
+  if (route()[0] !== "wantlist")
+    return box.replaceChildren(h("a", { class: "notice alarm", href: "#/wantlist" }, h("strong", {}, open.length === 1 ? `Prijsalarm voor ${open[0][1].title}` : `Prijsalarm voor ${open.length} platen`), h("span", { class: "more" }, "Bekijk")));
+  box.replaceChildren(
+    h("section", { class: "alarms" },
+      h("h2", {}, "Prijsalarm"),
+      h("ul", {}, open.map(([a, item]) => h("li", { class: "alarm" },
+        cover(item),
+        h("div", {},
+          h("button", { type: "button", class: "link open", onclick: () => openRecord(item) }, item.title),
+          h("p", { class: "soft" }, item.artist),
+          h("p", {}, a.price ? [h("b", {}, `Nu vanaf ${euro.format(a.price)}`), `, jouw grens is ${euro.format(a.max)}`] : "Tijd om te kijken op Discogs. De prijs van dit moment is nu niet op te halen.")),
+        h("div", { class: "actions" },
+          !demo && away(shops(item).discogs, "Bekijk op Discogs", { class: "btn pink", onclick: () => seeAlert(item.release_id).catch(() => {}) }),
+          btn("Gezien", act(() => seeAlert(item.release_id)), "quiet"))))),
+      h("p", { class: "soft" }, "Prijzen zijn zonder verzendkosten. Kijk bij de verkoper naar de staat van de plaat.")),
+  );
+}
+// Een tabblad dat lang openstaat houdt zo geen oude prijs in beeld.
+const recheckAlerts = () => me && !document.hidden && loadAlerts();
+document.addEventListener("visibilitychange", recheckAlerts);
+setInterval(recheckAlerts, 30 * 60_000);
+
+/** Leest "17,50", "17.50" en "1.250,50" als bedrag. */
+function amount(text) {
+  const s = text.replace(/[€\s]/g, "");
+  const plain = s.includes(",") || /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replaceAll(".", "").replace(",", ".") : s;
+  return /^\d+(\.\d{1,2})?$/.test(plain) ? Number(plain) : NaN;
+}
+
+/** Het alarm instellen, wijzigen en uitzetten bij een plaat op de wantlist. */
+function alarmForm(item, own) {
+  const input = h("input", { inputmode: "decimal", autocomplete: "off", maxlength: 12, placeholder: "17,50" });
+  const save = h("button", { class: "btn" });
+  const state = h("p", { role: "status" });
+  const draw = () => {
+    const max = own()?.alert;
+    input.value = max ? max.toLocaleString("nl-NL", { minimumFractionDigits: max % 1 ? 2 : 0, maximumFractionDigits: 2 }) : "";
+    save.textContent = max ? "Grens wijzigen" : "Alarm aanzetten";
+    off.hidden = !max;
+    state.textContent = max ? `Het alarm staat aan, tot en met ${euro.format(max)}.` : "";
+    state.hidden = !max;
+  };
+  const store = async (max) => {
+    await api(max ? "PUT" : "DELETE", `alerts/${item.release_id}`, max ? { max } : undefined);
+    const mine = own();
+    if (mine) mine.alert = max;
+    draw();
+    await loadAlerts();
+    const hit = max && alerts.some((a) => a.release_id === item.release_id);
+    toast(!max ? "Prijsalarm staat uit" : hit ? "Prijsalarm staat aan, en deze plaat is er nu al voor te koop" : "Prijsalarm staat aan");
+  };
+  const off = h("button", { type: "button", class: "link", onclick: act(() => store(null)) }, "Alarm uitzetten");
+  const form = h("form", { class: "alarm-form", onsubmit: async (e) => {
+    e.preventDefault();
+    const max = amount(input.value);
+    if (!(max > 0 && max <= 100_000)) return toast("Vul een bedrag in, bijvoorbeeld 17,50");
+    save.disabled = true;
+    await store(max).catch((err) => toast(err.message));
+    save.disabled = false;
+  } }, h("label", {}, "Hoogste prijs in euro", input), save);
+  draw();
+  return h("section", { class: "shops" }, h("h3", {}, "Prijsalarm"), state, form, off,
+    h("p", { class: "soft" }, "Je krijgt een melding in Platenkast als de plaat op Discogs voor dit bedrag of minder te koop staat. We kijken meestal één keer per dag en als je de app opent. De prijs is zonder verzendkosten en zegt niets over de staat van de plaat."));
+}
 const away = (href, text, props) => h("a", { href, target: "_blank", rel: "noopener noreferrer", ...props }, text);
 
 function tile(item) {
@@ -306,6 +403,7 @@ function tile(item) {
       item.rating > 0 && h("span", { class: "mini", role: "img", "aria-label": `${item.rating} van 5 sterren` }, [1, 2, 3, 4, 5].map((n) => star(n <= item.rating))),
     ),
     item.list === "wants" && h("p", { class: "price", "data-release": item.release_id }, priceTag(item.release_id)),
+    item.list === "wants" && item.alert && h("p", { class: "soft" }, `Alarm tot ${euro.format(item.alert)}`),
     item.list === "wants" && !demo && away(shops(item).discogs, "Koop op Discogs", { class: "buy", "aria-label": `Koop ${item.title} op Discogs` }),
   );
 }
@@ -452,16 +550,18 @@ function wantlist() {
   };
   // Meet rustig bij wat vandaag nog niet gemeten is, zolang dit scherm openstaat.
   const follow = async () => {
+    loadAlerts().then(draw).catch(() => {});
     await draw();
     for (let done = false; !done && crate.isConnected; ) {
       ({ done } = await api("POST", "prices"));
-      await draw();
+      if (!crate.isConnected) return;
+      await Promise.all([draw(), loadAlerts()]);
       if (!done) await new Promise((ok) => setTimeout(ok, 12_000));
     }
   };
   if (list.length) follow().catch(() => {});
   return [
-    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Wantlist"), h("p", { class: "soft" }, count(list.length, "plaat", "platen")))),
+    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Wantlist"), h("p", { class: "soft" }, count(list.length, "plaat", "platen"), list.length > 0 && !list.some((i) => i.alert) && ". Open een plaat om een prijsalarm in te stellen."))),
     list.length
       ? crate
       : h("div", { class: "empty" }, h("p", { class: "lead" }, "Kom je iets tegen dat je wilt hebben? Zoek het op en zet het op je wantlist."), h("a", { class: "btn", href: "#/toevoegen" }, "Plaat zoeken")),
@@ -834,6 +934,8 @@ function reset() {
   me = null;
   demo = null;
   items = [];
+  alerts = [];
+  alertTicket++;
   lastSearch = { q: "", page: 1, pages: 0, results: null };
   Object.assign(filters, { q: "", format: "", genre: "", label: "", decade: "", sort: "added" });
   location.hash = "#/";
@@ -1057,6 +1159,7 @@ async function openRecord(item, source) {
       // De platen in de voorbeeldkast bestaan niet echt, dus daar valt niets te kopen.
       const to = shops(item);
       info.append(h("section", { class: "shops" }, h("h3", {}, "Kopen"), offer, trend, !demo && h("div", { class: "actions" }, away(to.discogs, "Discogs", { class: "btn pink" }), away(to.bol, "Zoek op bol", { class: "btn quiet" }), away(to.marktplaats, "Zoek op Marktplaats", { class: "btn quiet" }))));
+      info.append(alarmForm(item, own));
     }
     const note = h("textarea", { rows: 3, maxlength: 5000, placeholder: "Waar gekocht, staat van de hoes, uitgeleend aan" });
     note.value = item.note ?? "";
@@ -1167,7 +1270,7 @@ function render() {
     if (!me) {
       demo = createDemo();
       me = { name: "Voorbeeld" };
-      load().then(render);
+      load().then(() => { render(); return loadAlerts(); });
     }
     history.replaceState(null, "", "#/");
     if (demo) return;
@@ -1182,18 +1285,22 @@ function render() {
   const [heading, screen] = beheer ? ["Beheer", adminScreen] : SCREENS[current];
   document.title = `${heading} | Platenkast`;
   $app.replaceChildren(
-    h("header", { class: "bar" }, h("a", { class: "brand", href: "#/" }, "Platenkast", location.hostname.startsWith("test.") && h("span", { class: "test" }, "Test")), h("nav", { "aria-label": "Hoofdmenu" }, Object.entries(SCREENS).map(([key, [text]]) => h("a", { href: `#/${key}`, "aria-current": key === current && "page" }, text)))),
-    h("main", {}, h("p", { id: "sync", class: "notice", role: "status", hidden: !syncing }, syncing ?? ""), demo && h("p", { class: "soft" }, "Voorbeeldkast, er wordt niets bewaard."), screen()),
+    h("header", { class: "bar" }, h("a", { class: "brand", href: "#/" }, "Platenkast", location.hostname.startsWith("test.") && h("span", { class: "test" }, "Test")), h("nav", { "aria-label": "Hoofdmenu" }, Object.entries(SCREENS).map(([key, [text]]) => h("a", { href: `#/${key}`, "aria-current": key === current && "page" }, text, key === "wantlist" && h("span", { id: "badge", class: "badge", hidden: true }))))),
+    h("main", {}, h("p", { id: "sync", class: "notice", role: "status", hidden: !syncing }, syncing ?? ""), demo && h("p", { class: "soft" }, "Voorbeeldkast, er wordt niets bewaard."), (current === "" || current === "wantlist") && h("div", { id: "alerts", role: "status" }), screen()),
     h("footer", { class: "legal" }, h("p", {}, "Gegevens geleverd door Discogs. ", LEGAL)),
   );
+  drawAlerts();
 }
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
 
 async function start() {
   me = (await api("GET", "me")).user;
+  alerts = [];
   if (me) await load();
   render();
+  // De wantlist haalt de meldingen zelf op.
+  if (me && route()[0] !== "wantlist") loadAlerts();
   if (me?.discogs && Date.now() - (me.synced_at ?? 0) > SIX_HOURS) runSync();
 }
 
