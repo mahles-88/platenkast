@@ -7,7 +7,7 @@ const COLUMNS = ["artist", "title", "year", "format", "label", "catno", "genres"
 const nameOf = (i) => `${i.artist} - ${i.title}`;
 const syncRun = (user) => (user.sync_state ? JSON.parse(user.sync_state).run : null);
 
-function releaseId(value) {
+export function releaseId(value) {
   const id = Number(value);
   if (!Number.isSafeInteger(id) || id < 1) throw new HttpError(400, "release", "Ongeldig releasenummer.");
   return id;
@@ -22,9 +22,10 @@ async function findItem(env, user, id) {
 export async function listItems(env, user) {
   const { results } = await env.DB.prepare(
     `SELECT i.id, i.list, i.release_id, i.on_discogs, i.rating, i.added_at, ${COLUMNS.map((c) => "i." + c).join(", ")},
-            n.body AS note, COALESCE(p.plays, 0) AS plays, p.last_played
+            n.body AS note, a.max_price AS alert, COALESCE(p.plays, 0) AS plays, p.last_played
      FROM items i
      LEFT JOIN notes n ON n.user_id = i.user_id AND n.release_id = i.release_id
+     LEFT JOIN alerts a ON a.user_id = i.user_id AND a.release_id = i.release_id AND i.list = 'wants'
      LEFT JOIN (SELECT release_id, COUNT(*) AS plays, MAX(played_at) AS last_played FROM plays WHERE user_id = ?1 GROUP BY release_id) p
        ON p.release_id = i.release_id
      WHERE i.user_id = ?1 ORDER BY i.added_at DESC`,
@@ -89,6 +90,7 @@ async function drop(env, user, item) {
     await (item.list === "wants" ? api.removeFromWants(item.release_id) : api.removeFromCollection(item));
   }
   await env.DB.prepare("DELETE FROM items WHERE id = ?").bind(item.id).run();
+  if (item.list === "wants") await env.DB.prepare("DELETE FROM alerts WHERE user_id = ? AND release_id = ?").bind(user.id, item.release_id).run();
 }
 
 export async function removeItem(env, user, itemId) {
@@ -216,6 +218,10 @@ export async function sync(env, user, body) {
       env.DB.prepare("DELETE FROM items WHERE user_id = ? AND list = ? AND on_discogs = 1 AND sync_run IS NOT ?").bind(user.id, list, run),
     );
     if (list === "collection") next = { run, list: "wants", page: 1 };
+    else
+      statements.push(
+        env.DB.prepare("DELETE FROM alerts WHERE user_id = ?1 AND release_id NOT IN (SELECT release_id FROM items WHERE user_id = ?1 AND list = 'wants')").bind(user.id),
+      );
   }
   statements.push(
     env.DB.prepare("UPDATE users SET sync_state = ?1, synced_at = COALESCE(?2, synced_at) WHERE id = ?3 AND sync_state ->> 'run' = ?4").bind(
