@@ -228,6 +228,14 @@ dialog[open] { height: min(48rem, 100dvh - 2rem); }
 .door { padding: clamp(1.5rem, 5vw, 4.5rem); display: grid; align-content: center; gap: 1.2rem; justify-items: stretch; max-width: 36rem; }
 .door form { display: grid; gap: .9rem; }
 .demo-link { justify-self: center; font-weight: 600; }
+.logins { margin-top: .8rem; }
+.logins summary { cursor: pointer; padding: .4rem 0; }
+.logins ol { padding-left: 1.6rem; margin-bottom: .6rem; }
+.gate { display: grid; gap: 1.2rem; max-width: 32rem; margin: clamp(1rem, 8vh, 5rem) auto 0; }
+.gate form, .gate section { display: grid; gap: .9rem; }
+.gate section .btn { justify-self: start; }
+.gate ol { padding-left: 1.3rem; display: grid; gap: .5rem; }
+.gate textarea { overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
 .admin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem clamp(1.5rem, 5vw, 4rem); margin-top: 1.8rem; align-items: start; }
 .admin h2 { margin-bottom: .8rem; }
 .admin .btn { white-space: nowrap; }

@@ -1,6 +1,7 @@
 import { HttpError, json } from "./http.js";
 import { sha256 } from "./security.js";
 import { limit } from "./auth.js";
+import { adminLogin, adminLogins, adminLogout, adminSession } from "./admin-login.js";
 
 const KEEP = 90 * 864e5;
 const PAGE = 50;
@@ -60,10 +61,19 @@ async function events(env, params) {
   return json({ events: list, next: results.length > PAGE ? `${last.created_at}-${last.id}` : null });
 }
 
-export function admin(env, user, method, area, params, body) {
-  if (method === "POST" && area === "claim") return claim(env, user, body);
+/** Beheer gaat open met de beheerlogin, of (zolang die weg nog bestaat) met een account dat beheerder is. */
+export async function admin(env, request, user, area, params, body) {
+  const at = `${request.method} ${area ?? ""}`;
+  if (at === "POST login") return adminLogin(request, env, body);
+  if (at === "POST logout") return adminLogout(request, env);
+  const own = await adminSession(request, env);
+  if (at === "GET session") return json({ access: own ? "password" : user?.is_admin ? "account" : null, until: own?.expires_at ?? null });
+  if (!own && !user) throw new HttpError(401, "admin_session", "Log eerst in bij beheer.");
+  if (at === "POST claim" && user) return claim(env, user, body);
   // Voor ieder ander bestaat de beheerpagina niet.
-  if (user.is_admin && method === "GET" && area === "users") return users(env);
-  if (user.is_admin && method === "GET" && area === "events") return events(env, params);
+  if (!own && !user.is_admin) throw new HttpError(404, "route", "Niet gevonden.");
+  if (at === "GET users") return users(env);
+  if (at === "GET logins") return adminLogins(env);
+  if (at === "GET events") return events(env, params);
   throw new HttpError(404, "route", "Niet gevonden.");
 }

@@ -52,7 +52,7 @@ function credentials(body) {
   return { email, password };
 }
 
-const ipOf = (request) => request.headers.get("x-real-ip") ?? "local";
+export const ipOf = (request) => request.headers.get("x-real-ip") ?? "local";
 
 export async function signup(request, env, body) {
   await limit(env, `signup:${ipOf(request)}`, 20, 60);

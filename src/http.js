@@ -6,8 +6,11 @@ export class HttpError extends Error {
   }
 }
 
-export const json = (data, status = 200, headers = {}) =>
-  Response.json(data, { status, headers: { "Cache-Control": "no-store", ...headers } });
+export function json(data, status = 200, extra = {}) {
+  const headers = new Headers(extra);
+  if (!headers.has("Cache-Control")) headers.set("Cache-Control", "no-store");
+  return Response.json(data, { status, headers });
+}
 
 export function cookie(request, name) {
   for (const part of (request.headers.get("Cookie") ?? "").split(";")) {
@@ -17,7 +20,7 @@ export function cookie(request, name) {
   return null;
 }
 
-export function setCookie(request, name, value, maxAge) {
+export function setCookie(request, name, value, maxAge, { path = "/", sameSite = "Lax" } = {}) {
   const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
-  return `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+  return `${name}=${value}; Path=${path}; HttpOnly; SameSite=${sameSite}; Max-Age=${maxAge}${secure}`;
 }
