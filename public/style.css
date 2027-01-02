@@ -265,7 +265,7 @@ html:has(dialog[open]) { overflow: hidden; }
 .place > label, .place > select { flex: 1 1 12rem; min-width: 0; }
 .place select { text-overflow: ellipsis; }
 .arrange { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.4rem clamp(1.5rem, 5vw, 4rem); align-items: start; }
-.arrange section { display: grid; gap: .8rem; }
+.arrange section { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; }
 .arrange .searchbar { margin: 0; }
 .arrange .searchbar .btn { flex: none; }
 .sections, .groups, .groups ul { list-style: none; }

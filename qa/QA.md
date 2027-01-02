@@ -23,6 +23,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | P3 | Notitie wordt bewaard | Auto |
 | P4 | Plaat verwijderen | Auto |
 | P5 | Cijfers en draaigeschiedenis kloppen | Auto |
+| P6 | Een notitie zonder verbinding gaat niet verloren en wordt alsnog bewaard | Auto |
 | Z1 | Zoeken, op de wantlist zetten en aan de collectie toevoegen | Auto |
 | Z2 | Foto herkent de plaat en telt één scan af | Auto |
 | Z3 | Na 10 scans in een maand is het op | Auto |
@@ -52,6 +53,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | E4 | Foto van de kast geeft een voorstel; aanpassen en bewaren werkt | Auto |
 | E5 | Foto van een vak zet herkende platen erin en noemt wat niet gevonden is | Auto |
 | E6 | Bij twijfel kies je zelf; ongedaan maken zet alles terug | Auto |
+| E7 | Een heel lange vaknaam past op de telefoon | Auto |
 | S1 | Niets steekt buiten beeld op 320, 390, 768 en 1280 pixels | Auto |
 | S2 | Elke knop en elk veld heeft een naam voor schermlezers | Auto |
 | S3 | Alles werkt met minder beweging ingeschakeld | Auto |

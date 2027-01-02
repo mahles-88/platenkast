@@ -365,6 +365,29 @@ function amount(text) {
   return /^\d+(\.\d{1,2})?$/.test(plain) ? Number(plain) : NaN;
 }
 
+/* Notities die nog niet op de server staan, bijvoorbeeld zonder verbinding. */
+const drafts = new Map();
+const saving = new Set();
+async function saveNote(release, text) {
+  drafts.set(release, text);
+  if (saving.has(release)) return;
+  saving.add(release);
+  try {
+    while (drafts.has(release)) {
+      const sent = drafts.get(release);
+      const saved = (await api("PUT", `releases/${release}/note`, { note: sent })).note;
+      for (const i of items) if (i.release_id === release) i.note = saved;
+      if (drafts.get(release) === sent) drafts.delete(release);
+    }
+    toast("Notitie bewaard");
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    saving.delete(release);
+  }
+}
+window.addEventListener("online", () => me && drafts.forEach((text, release) => saveNote(release, text)));
+
 /** Het alarm instellen, wijzigen en uitzetten bij een plaat op de wantlist. */
 function alarmForm(item, own) {
   const input = h("input", { inputmode: "decimal", autocomplete: "off", maxlength: 12, placeholder: "17,50" });
@@ -1141,6 +1164,7 @@ function reset() {
   me = null;
   demo = null;
   items = [];
+  drafts.clear();
   alerts = [];
   alertTicket++;
   sections = [];
@@ -1393,16 +1417,10 @@ async function openRecord(item, source) {
       info.append(alarmForm(item, own));
     }
     const note = h("textarea", { rows: 3, maxlength: 5000, placeholder: "Waar gekocht, staat van de hoes, uitgeleend aan" });
-    note.value = item.note ?? "";
-    note.addEventListener("change", async () => {
-      try {
-        const saved = (await api("PUT", `releases/${item.release_id}/note`, { note: note.value })).note;
-        for (const i of items) if (i.release_id === item.release_id) i.note = saved;
-        toast("Notitie bewaard");
-      } catch (e) {
-        toast(e.message);
-      }
-    });
+    note.value = drafts.get(item.release_id) ?? item.note ?? "";
+    note.addEventListener("change", () => saveNote(item.release_id, note.value));
+    // Mislukte het bewaren eerder, dan is verlaten van het veld een nieuwe poging.
+    note.addEventListener("blur", () => drafts.has(item.release_id) && saveNote(item.release_id, note.value));
     info.append(h("label", {}, "Notitie", note));
   }
   const listenTop = info.querySelector(".actions") ?? h("div", { class: "actions" });

@@ -169,6 +169,15 @@ const groups = {
       await p.tap("text=Ik draai deze nu"); await p.waitForSelector(".plays:has-text('1 keer gedraaid')");
     });
     await t.check("P3", async () => { await p.fill("textarea", "Gekocht op de markt"); await p.locator("textarea").blur(); await p.waitForSelector("text=Notitie bewaard"); need((await first()).some((i) => i.note === "Gekocht op de markt"), "notitie niet bewaard"); });
+    await t.check("P6", async () => {
+      const kept = async (text) => { for (let i = 0; i < 20; i++) { if ((await first()).some((x) => x.note === text)) return true; await p.waitForTimeout(100); } return false; };
+      await p.context().setOffline(true);
+      await p.fill("textarea", "Zonder bereik"); await p.locator("textarea").blur(); await p.waitForSelector("#toast:has-text('Geen verbinding')");
+      await t.close(p); await p.locator(".crate button").first().tap(); await p.waitForSelector("dialog textarea"); await t.landed(p);
+      need((await p.inputValue("textarea")) === "Zonder bereik", "getypte notitie is weg na heropenen");
+      await p.context().setOffline(false);
+      need(await kept("Zonder bereik"), "notitie niet alsnog bewaard");
+    });
     await t.check("P5", async () => { await t.close(p); await p.tap("nav >> text=Cijfers"); await p.waitForSelector("text=Je hebt 2 platen"); await p.waitForSelector("text=Draaigeschiedenis"); });
     await t.check("P4", async () => {
       await p.tap("nav >> text=Collectie");
@@ -348,6 +357,13 @@ const groups = {
       await p.selectOption("[aria-label='Zet in vak']", { label: "Zolder" });
       await p.tap(".placebar >> text=Zet in vak");
       await p.waitForSelector("#toast:has-text('nu in Zolder')");
+    });
+    await t.check("E7", async () => {
+      const q = await t.user({ viewport: { width: 390, height: 800 } }, "/#/indelen", [[1001]]);
+      await q.fill("[name=name]", "W".repeat(60)); await q.click("text=Vak maken");
+      await q.waitForSelector(".sift");
+      const over = await q.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      need(over <= 0, `indelen is ${over}px te breed`);
     });
   },
 
