@@ -18,10 +18,18 @@ async function startSession(request, env, userId) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(Date.now()),
     prune(env),
+    pruneAttempts(env),
     env.DB.prepare("INSERT INTO sessions VALUES (?, ?, ?)").bind(await sha256(sid), userId, Date.now() + SESSION_SECONDS * 1000),
   ]);
   return setCookie(request, "sid", sid, SESSION_SECONDS);
 }
+
+/** Tellers bevatten IP- en e-mailadressen. Verlopen tellers doen niets meer en gaan weg, bij elke login en elke dag. */
+export const pruneAttempts = (env) => env.DB.prepare("DELETE FROM attempts WHERE reset_at < ?").bind(Date.now());
+
+/** Alle tellers van één gebruiker, voor het verwijderen van een account: op nummer, en inlogpogingen op e-mailadres. */
+export const forgetAttempts = (env, user) =>
+  env.DB.prepare("DELETE FROM attempts WHERE instr(key, ?1) > 0 OR (key LIKE 'login:%' AND substr(key, -length(?2)) = ?2)").bind(user.id, user.email && `:${user.email}`);
 
 export async function limit(env, key, max, minutes, message = `Te veel pogingen. Probeer het over ${minutes} minuten opnieuw.`) {
   const now = Date.now();
