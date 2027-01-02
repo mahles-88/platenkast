@@ -1318,6 +1318,7 @@ function render() {
   // Indelen gebeurt in de kast zelf.
   if (name === "indelen") {
     view = "cabinet";
+    localStorage.setItem("view", view);
     history.replaceState(null, "", "#/");
     return render();
   }
