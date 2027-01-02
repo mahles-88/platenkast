@@ -6,6 +6,7 @@ Je platencollectie in de browser. Maak een account met e-mail of log in met Disc
 
 - Collectie, ratings en wantlist lopen gelijk met Discogs zodra je koppelt. Notities en draaibeurten staan alleen hier.
 - Zonder koppeling werkt alles lokaal; later kun je die platen alsnog op Discogs zetten.
+- Deel je kast in zoals thuis: maak vakken, zet er platen in en laat de kast naar een vak of plaat bewegen. De indeling staat alleen in Platenkast, niet in de mappen van Discogs.
 
 - Open een plaat om fragmenten van Apple Music of video's van YouTube te beluisteren. De browser zoekt daarvoor artiest en titel op bij Apple; YouTube laadt pas als je op een video klikt.
 
@@ -37,6 +38,7 @@ Nieuwe dingen gaan eerst naar de branch `testing`. Die staat op https://test.pla
 - `public/`: de interface, zonder framework of buildstap
 - `public/previews.js`: zoekt fragmenten bij Apple, vanuit de browser van de bezoeker
 - `public/shelf.js`: het 3D-schap, met CSS-transforms op gewoon horizontaal scrollen
+- `public/sections.js` en `src/sections.js`: de vakken van de kast. Een plek hoort bij één exemplaar en blijft bewaard als dat bij een synchronisatie verdwijnt en later terugkomt
 - `src/admin.js`: beheerpagina en activiteiten (90 dagen bewaard)
 - `src/prices.js`: meet dagelijks de laagste vraagprijs op Discogs voor platen op wantlists, voor het verloop over 30 dagen en een jaar
 - `migrations/`: databaseschema

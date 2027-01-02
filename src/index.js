@@ -3,6 +3,7 @@ import { HttpError, json, setCookie } from "./http.js";
 import { decrypt } from "./security.js";
 import * as auth from "./auth.js";
 import * as lib from "./library.js";
+import * as sec from "./sections.js";
 import { admin, log, seen } from "./admin.js";
 import { identify, photosLeft, PER_MONTH } from "./identify.js";
 
@@ -42,10 +43,15 @@ async function route(request, env) {
   if (name === "admin") return admin(env, user, request.method, id, url.searchParams, body);
 
   switch (at) {
-    case "GET items": return json({ items: await lib.listItems(env, user) });
+    case "GET items": return json({ items: await lib.listItems(env, user), sections: await sec.listSections(env, user) });
     case "POST items": return lib.addItem(env, user, body);
     case "DELETE items/:id": return lib.removeItem(env, user, id);
     case "PUT items/:id/rating": return lib.rateItem(env, user, id, body);
+    case "POST sections": return sec.addSection(env, user, body);
+    case "PUT sections": return sec.orderSections(env, user, body);
+    case "PUT sections/:id": return sec.renameSection(env, user, id, body);
+    case "DELETE sections/:id": return sec.removeSection(env, user, id);
+    case "PUT placements": return sec.placeItems(env, user, body);
     case "GET search": return lib.search(env, user, url.searchParams);
     case "POST identify": return identify(env, user, body);
     case "GET releases/:id": return lib.release(env, user, id);
@@ -70,7 +76,7 @@ async function route(request, env) {
       return json({ ok: true });
     case "DELETE account":
       await env.DB.batch(
-        ["events", "items", "notes", "plays", "sessions", "oauth_requests"]
+        ["events", "placements", "sections", "items", "notes", "plays", "sessions", "oauth_requests"]
           .map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id))
           .concat(env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id)),
       );

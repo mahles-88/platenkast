@@ -50,6 +50,17 @@ export function createDemo() {
   let next = 100;
   let items = catalog.slice(0, 21).map((r, i) => ({ ...r, id: `d${i}`, list: i < 18 ? "collection" : "wants", on_discogs: 0, rating: i < 18 ? [5, 3, 5, 4, 0, 4][i % 6] : 0, added_at: Date.now() - i * 9 * DAY, note: i === 2 ? "Gevonden op Koningsdag, hoes heeft een vouw." : null }));
 
+  // Een kast met drie vakken; de laatste platen liggen nog los.
+  let sections = [{ id: "s1", name: "Woonkamer, vak 1" }, { id: "s2", name: "Woonkamer, vak 2" }, { id: "s3", name: "Jazz" }];
+  const home = { Rock: "s1", Reggae: "s1", Electronic: "s2", "Funk / Soul": "s2", Jazz: "s3" };
+  for (const i of items) i.section_id = i.list === "collection" && Number(i.id.slice(1)) < 15 ? home[i.genres[0]] : null;
+  const sectionName = (value, self) => {
+    const name = value.replace(/\s+/g, " ").trim();
+    if (!name) throw new Error("Geef het vak een naam.");
+    if (sections.some((s) => s.id !== self && s.name.toLowerCase() === name.toLowerCase())) throw new Error(`Je hebt al een vak ‘${name}’.`);
+    return name;
+  };
+
   const withPlays = (i) => {
     const mine = plays.filter((p) => p.release_id === i.release_id);
     return { ...i, plays: mine.length, last_played: mine.length ? Math.max(...mine.map((p) => p.played_at)) : null };
@@ -60,7 +71,23 @@ export function createDemo() {
     const [, area, id, action] = url.pathname.split("/");
     const at = `${method} ${area}${action ? "/" + action : ""}`;
     const release = catalog.find((r) => r.release_id === Number(id ?? body.release_id));
-    if (at === "GET items") return { items: items.map(withPlays).sort((a, b) => b.added_at - a.added_at) };
+    if (at === "GET items") return { items: items.map(withPlays).sort((a, b) => b.added_at - a.added_at), sections: sections.map((s) => ({ ...s })) };
+    if (at === "POST sections") {
+      const made = { id: `s${next++}`, name: sectionName(body.name) };
+      sections.push(made);
+      return made;
+    }
+    if (at === "PUT sections" && id) sections.find((s) => s.id === id).name = sectionName(body.name, id);
+    else if (at === "PUT sections") sections.sort((a, b) => body.ids.indexOf(a.id) - body.ids.indexOf(b.id));
+    if (at === "DELETE sections") {
+      sections = sections.filter((s) => s.id !== id);
+      for (const i of items) if (i.section_id === id) i.section_id = null;
+    }
+    if (at === "PUT placements") {
+      const moved = items.filter((i) => i.list === "collection" && body.items.includes(i.id));
+      for (const i of moved) i.section_id = body.section || null;
+      return { placed: moved.length };
+    }
     if (at === "GET prices") return { prices: items.filter((i) => i.list === "wants").map((i, n) => ({ release_id: i.release_id, lowest: [18.5, 32, 24][n % 3], for_sale: 6 + n, month: [21, 29.5, 24][n % 3], year: [15, 41, null][n % 3], since: "2026-06-01" })) };
     if (at === "POST prices") return { done: true };
     if (at === "GET plays") return { plays: [...plays].sort((a, b) => b.played_at - a.played_at) };
