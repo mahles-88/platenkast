@@ -2,7 +2,7 @@
 
 Vaste controles op beveiliging en privacy van Platenkast. Dit gaat alleen over de eigen site, code en instellingen.
 
-## Elke ronde
+## Elke week
 
 | Nr | Wat moet kloppen | Waar kijken |
 | --- | --- | --- |
@@ -13,11 +13,6 @@ Vaste controles op beveiliging en privacy van Platenkast. Dit gaat alleen over d
 | G5 | Beheer is alleen open voor beheerders, gecontroleerd op de server | `src/admin.js` |
 | G6 | Beveiligingsregels (CSP, nosniff, frame-ancestors) staan aan op de echte site en zijn niet ruimer geworden | `vercel.json`, antwoord van de site |
 | G7 | De testsite vraagt om de Vercel-login en staat niet in zoekmachines | test.platenkast.mahles.nl |
-
-## Eén keer per week
-
-| Nr | Wat moet kloppen | Waar kijken |
-| --- | --- | --- |
 | G8 | Wachtwoorden zijn gehasht, Discogs-toegang is versleuteld, sessies verlopen | `src/security.js`, `src/auth.js` |
 | G9 | Cookies zijn HttpOnly, Secure en SameSite; wijzigen kan alleen vanaf de eigen site | `src/http.js`, `src/index.js` |
 | G10 | Inlogpogingen en foto's zijn begrensd | `src/auth.js`, `src/identify.js` |

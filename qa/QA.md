@@ -63,7 +63,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | --- | --- | --- |
 | T1 | Vegen, tikken en de animatie op een echte iPhone in Safari | Toestel |
 | T2 | Foto maken met de camera; de juiste plaat wordt gevonden | Toestel |
-| T3 | Fragment en YouTube zijn hoorbaar | Toestel |
+| T3 | Fragmenten van Apple en YouTube zijn er en zijn hoorbaar op een iPhone | Toestel |
 | T4 | Koppelen en bijwerken met een echt Discogs-account | Toestel |
 | T5 | Knoppen naar bol en Marktplaats geven zinnige resultaten | Toestel |
 
