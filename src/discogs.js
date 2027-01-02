@@ -39,7 +39,8 @@ async function send(env, method, path, authorization, body) {
   if (res.status === 429) throw new HttpError(429, "rate_limit", "Discogs staat 60 verzoeken per minuut toe. Wacht een minuut.");
   if (res.status === 401) throw new HttpError(409, "relink", "Discogs weigert de toegang. Koppel je account opnieuw.");
   if (res.status === 404) throw new HttpError(404, "not_found", "Discogs kent deze plaat niet (meer).");
-  console.error("discogs", method, path.split("?")[0], res.status);
+  // Zonder gebruikersnaam: die hoort niet in het logboek.
+  console.error("discogs", method, path.split("?")[0].replace(/^\/users\/[^/]*/, "/users/-"), res.status);
   throw new HttpError(502, "discogs_error", `Discogs gaf een fout (${res.status}). Er is niets gewijzigd.`);
 }
 

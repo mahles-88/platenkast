@@ -92,6 +92,11 @@ const groups = {
       await p.tap("button:has-text('Inloggen')");
       await p.waitForSelector("nav");
     });
+    await t.check("A6", async () => {
+      await p.goto(`${t.app.url}/#/account`);
+      await p.waitForSelector("text=binnen twee dagen gewist");
+      await p.waitForSelector("text=op bij Apple");
+    });
     await t.check("A5", async () => {
       await p.goto(`${t.app.url}/#/account`);
       p.on("dialog", (d) => d.accept());
