@@ -4,7 +4,7 @@ import { decrypt } from "./security.js";
 import * as auth from "./auth.js";
 import * as lib from "./library.js";
 import * as sec from "./sections.js";
-import { photoCabinet, photoSection, shelfPhotosLeft } from "./recognize.js";
+import { findRecord, photoCabinet, photoSection, shelfPhotosLeft } from "./recognize.js";
 import { admin, log, seen } from "./admin.js";
 import { identify, photosLeft, PER_MONTH } from "./identify.js";
 
@@ -55,6 +55,7 @@ async function route(request, env) {
     case "PUT cabinet": return sec.saveCabinet(env, user, body);
     case "POST cabinet": return photoCabinet(env, user, body);
     case "POST sections/:id/photo": return photoSection(env, user, id, body);
+    case "GET find": return findRecord(env, user, url.searchParams);
     case "PUT placements": return sec.placeItems(env, user, body);
     case "GET search": return lib.search(env, user, url.searchParams);
     case "POST identify": return identify(env, user, body);

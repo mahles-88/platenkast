@@ -293,20 +293,29 @@ const groups = {
     await t.check("E5", async () => {
       await p.locator(".bay button").nth(4).tap();
       await p.waitForSelector(".bay-panel h2:has-text('Rij 2, vak 2')");
-      state.reply = { records: [read("Miles Davis", "Kind Of Blue"), read("Alice Coltrane", "Journey In Satchidananda"), read("Nina Simone", "Pastel Blues", false), read("Sun Ra", "Lanquidity")] };
+      state.reply = { records: [read("Miles Davis", "Kind Of Blue"), read("Alice Coltrane", "Journey In Satchidananda"), read("Nina Simone", "Pastel Blues", false), read("", "Loaded")] };
       await choose("Maak een foto");
       await p.waitForSelector("text=2 platen erin gezet");
       need((await p.locator(".hop").count()) === 0, "losse hoes blijft staan");
       need((await p.locator(".bay").nth(4).locator(".bay-spine").count()) === 2, "platen staan niet in het vak");
-      await p.waitForSelector("text=1 plaat niet gevonden in je collectie");
+      await p.waitForSelector(".missing li:has-text('Loaded')");
+    });
+    await t.check("E7", async () => {
+      await p.tap(".missing >> text=Toevoegen");
+      await p.tap(".choices button");
+      await p.waitForSelector("text=3 platen erin gezet");
+      const { items } = await t.call(p, "GET", "items");
+      need(items.some((i) => i.release_id === 1020 && i.section_id), "toegevoegde plaat staat niet in het vak");
+      need((await p.locator(".missing").count()) === 0, "plaat blijft als ontbrekend staan");
     });
     await t.check("E6", async () => {
       await p.tap(".question .crate button");
-      await p.waitForSelector("text=3 platen erin gezet");
-      need((await placed()) === 3, "gekozen plaat niet bewaard");
-      await p.tap("text=Ongedaan maken");
+      await p.waitForSelector("text=4 platen erin gezet");
+      need((await placed()) === 4, "gekozen plaat niet bewaard");
+      await p.tap(".bay-panel >> text=Ongedaan maken");
       await p.waitForSelector(".bay-panel:has-text('Nog leeg')");
-      need((await placed()) === 0, "ongedaan maken laat platen staan");
+      const { items } = await t.call(p, "GET", "items");
+      need((await placed()) === 0 && items.length === 4, "ongedaan maken laat platen staan");
     });
     delete state.reply;
   },

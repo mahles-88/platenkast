@@ -95,7 +95,7 @@ export function startMock(port, { pageSize = 5 } = {}) {
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       const code = url.searchParams.get("barcode");
       const catno = url.searchParams.get("catno");
-      const hits = releases.filter((r) => (code ? r.barcode === code : catno ? r.labels[0].catno === catno : `${r.artists[0].name} ${r.title}`.toLowerCase().includes(q)));
+      const hits = releases.filter((r) => (code ? r.barcode === code : catno ? r.labels[0].catno.replace(/\W/g, "") === catno.replace(/\W/g, "") : `${r.artists[0].name} ${r.title}`.toLowerCase().includes(q)));
       return send(200, { pagination: { page: 1, pages: 1 }, results: hits.map((r) => ({ id: r.id, title: `${r.artists[0].name} - ${r.title}`, year: String(r.year), country: "Netherlands", format: ["Vinyl", "LP", "Album"], label: [r.labels[0].name], catno: r.labels[0].catno, thumb: r.thumb, cover_image: r.cover_image })) });
     }
     if ((m = /^GET \/releases\/(\d+)$/.exec(at))) {
