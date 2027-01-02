@@ -562,6 +562,70 @@ const groups = {
     delete state.reply;
   },
 
+  async wisselen(t) {
+    const pass = "lang genoeg wachtwoord", mail = () => `${randomBytes(5).toString("hex")}@example.com`;
+    const p = await t.open(PHONE);
+    const second = mail();
+    await t.call(p, "POST", "signup", { email: second, password: pass, name: "Tweede" });
+    await t.call(p, "POST", "items", { release_id: 1012 });
+    const fresh = async () => {
+      await p.context().clearCookies();
+      await t.call(p, "POST", "signup", { email: mail(), password: pass, name: "Eerste" });
+      await t.call(p, "POST", "items", { release_id: 1003 });
+      await t.call(p, "PUT", "cabinet", { rows: [2, 2] });
+      await p.evaluate(() => localStorage.setItem("view", "cabinet"));
+      await p.reload(); await p.waitForSelector(".strip button");
+    };
+    // De sessie verloopt, en iemand anders logt in zonder de pagina te herladen.
+    const swap = async (trigger) => {
+      await p.context().clearCookies();
+      await trigger();
+      await p.waitForSelector(".door");
+      await p.fill("[name=email]", second); await p.fill("[name=password]", pass);
+      await p.tap("button:text-is('Inloggen')");
+      await p.waitForSelector("nav");
+    };
+    const empty = async () => {
+      await p.waitForSelector("text=Je collectie");
+      await p.waitForSelector("text=Zet je eigen kast hier neer");
+      const text = await p.innerText("#app");
+      need(!/Ongedaan maken|Dit is mijn kast|Rij 1|Kind Of Blue|erin gezet/.test(text), `nog te zien: ${text.slice(0, 200)}`);
+      const d = await t.call(p, "GET", "items");
+      need(d.items.length === 1 && !d.items[0].section_id && d.sections.length === 0 && d.cabinet.length === 0, "gegevens van het andere account gewijzigd");
+    };
+    await t.check("A6", async () => {
+      await fresh();
+      await p.tap(".strip button"); await p.locator(".bay button").first().tap();
+      await p.waitForSelector(".tray:has-text('1 plaat in Rij 1, vak 1')");
+      await p.fill("[type=search]", "blue");
+      await swap(() => p.tap(".tray >> text=Ongedaan maken"));
+      await empty();
+      need((await p.locator("[type=search]").count()) === 0 || (await p.inputValue("[type=search]")) === "", "zoekopdracht blijft staan");
+    });
+    await t.check("A7", async () => {
+      await fresh();
+      await p.tap("text=Kast aanpassen"); await p.tap("[aria-label='Rijen: meer']");
+      await swap(() => p.tap("text=Dit is mijn kast"));
+      await empty();
+    });
+    await t.check("A8", async () => {
+      await fresh();
+      const { items } = await t.call(p, "GET", "items");
+      let answer;
+      const asked = new Promise((ok) => p.route("**/api/sections/*/photo", (r) => { answer = () => r.fulfill({ json: { sure: [items[0].id], already: [], doubt: [], missing: [], left: 1 } }); ok(); }));
+      await p.locator(".bay button").first().tap();
+      const [f] = await Promise.all([p.waitForEvent("filechooser"), p.tap("button:has-text('Maak een foto')")]);
+      await f.setFiles({ name: "vak.png", mimeType: "image/png", buffer: PIXEL });
+      await asked;
+      await swap(async () => { await p.fill("[type=search]", ""); await p.tap("nav >> text=Toevoegen"); await p.waitForSelector(".searchbar"); await p.fill("[type=search]", "loaded"); await p.keyboard.press("Enter"); });
+      const sent = []; p.on("request", (r) => r.method() !== "GET" && sent.push(r.url()));
+      await answer(); await p.waitForTimeout(500);
+      await p.tap("nav >> text=Collectie");
+      await empty();
+      need(!sent.length, `late foto stuurt nog: ${sent}`);
+    });
+  },
+
   async scherm(t) {
     const bad = [], unnamed = [];
     await Promise.all([320, 360, 390, 768, 1280].map(async (width) => {
