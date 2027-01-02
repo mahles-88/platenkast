@@ -125,7 +125,7 @@ export function createCabinetView({ h, btn, act, toast, api, count, cover, load,
     return [button, input];
   }
   const readable = async (file) => (await shrink(file, { edge: 2560, area: 3_600_000 })).split(",")[1];
-  const quota = () => h("p", { class: "soft quota" }, me().shelf_left ? `Claude van Anthropic leest de foto; Platenkast bewaart hem niet. Nog ${count(me().shelf_left, "foto", "foto's")} deze maand.` : "Je foto's voor het indelen zijn op voor deze maand. Zelf platen in een vak zetten kan altijd.");
+  const quota = () => h("p", { class: "soft quota" }, me().shelf_left ? `Claude van Anthropic leest de foto; Platenkast bewaart hem niet. Nog ongeveer ${count(me().shelf_left, "foto", "foto's")} deze maand.` : "Je foto's voor het indelen zijn op voor deze maand. Op de 1e kun je weer verder. Zelf platen in een vak zetten kan altijd.");
 
   /* Stap 1: de vorm */
   async function shootCabinet(file) {

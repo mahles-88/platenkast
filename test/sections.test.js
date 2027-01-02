@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { startApp } from "../scripts/demo.js";
 import { createDemo } from "../public/demo.js";
-import { matchRecords } from "../src/recognize.js";
+import { matchRecords, parseRecord } from "../src/recognize.js";
 
 let app;
 before(async () => { app = await startApp({ port: 8791, mockPort: 8792, pageSize: 5 }); });
@@ -201,14 +201,14 @@ test("foto's van de kast en van een vak", async () => {
   assert.equal((await b.api("POST", "cabinet", { image: "x" })).status, 400);
   state.reply = { rows: [4, 0, 4] };
   const seen = await b.api("POST", "cabinet", { image });
-  assert.deepEqual([seen.rows, seen.left], [[4, 4], 39]);
+  assert.deepEqual([seen.rows, seen.left], [[4, 4], 14]);
   assert.deepEqual((await b.api("GET", "items")).cabinet, []); // pas na goedkeuring
   await b.api("PUT", "cabinet", { rows: seen.rows });
   for (const id of [1003, 1003, 1012]) await b.api("POST", "items", { release_id: id });
   const { sections, items } = await b.api("GET", "items");
   const nina = items.find((i) => i.release_id === 1012).id;
   await b.api("PUT", "placements", { section: sections[0].id, items: [nina] });
-  const read = (artist, title, certain = true) => ({ artist, title, catno: "", certain });
+  const read = (artist, title, certain = true) => `${certain ? "" : "? "}${artist}|${title}|`; // zoals Claude ze geeft
   state.reply = { records: [read("Miles Davis", "Kind of Blue"), read("NINA SIMONE", "Pastel Blues"), read("Sun Ra", "Lanquidity")] };
   const hit = await b.api("POST", `sections/${sections[0].id}/photo`, { image });
   assert.equal(hit.sure.length, 1);
@@ -231,10 +231,17 @@ test("foto's van de kast en van een vak", async () => {
   assert.equal((await b.api("POST", `sections/${sections[0].id}/photo`, { image })).status, 502);
   delete state.stop;
   const { user } = await b.api("GET", "me");
-  assert.deepEqual([user.shelf_left, user.photos_left], [38, 10]);
+  assert.deepEqual([user.shelf_left, user.photos_left], [14, 10]);
   delete state.reply;
   await b.api("DELETE", "account");
   await other.api("DELETE", "account");
+});
+
+test("een regel van Claude wordt artiest, titel en nummer", () => {
+  assert.deepEqual(parseRecord("Miles Davis|Kind Of Blue|CL 1355"), { artist: "Miles Davis", title: "Kind Of Blue", catno: "CL 1355", certain: true });
+  assert.deepEqual(parseRecord(" ? Sun Ra | Lanquidity |"), { artist: "Sun Ra", title: "Lanquidity", catno: "", certain: false });
+  assert.deepEqual(parseRecord("? & The Mysterians|96 Tears|C-2004").title, "96 Tears");
+  assert.deepEqual(parseRecord("Loaded"), { artist: "Loaded", title: "", catno: "", certain: true });
 });
 
 test("ruggen vergelijken met de eigen collectie", () => {

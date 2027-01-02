@@ -244,6 +244,18 @@ const groups = {
       const r = await t.call(p, "POST", "identify", { image: "/9j/AAAA" });
       need(r.status === 429, `elfde scan gaf ${r.status}`);
     });
+    await t.check("Z4", async () => {
+      const q = await t.user(PHONE, "/#/toevoegen");
+      t.app.mock.state.usage = { input_tokens: 6000, output_tokens: 2000 }; // zo duur als het kan
+      try {
+        let r, n = 0;
+        do r = await t.call(q, "POST", "cabinet", { image: "/9j/AAAA" }); while (r.status !== 429 && ++n < 30);
+        need(r.status === 429 && n > 0 && n < 20, `budget op na ${n} dure foto's, status ${r.status}`);
+      } finally { delete t.app.mock.state.usage; }
+      await q.reload();
+      await q.waitForSelector(".snap strong:has-text('Op de 1e')");
+      need(await q.isDisabled("text=Maak een foto"), "knop voor een foto staat nog aan");
+    });
   },
 
   // De camera is hier een getekende barcode; de scanner leest hem echt.
@@ -541,7 +553,7 @@ const groups = {
     const state = t.app.mock.state;
     const choose = async (text) => { const [f] = await Promise.all([p.waitForEvent("filechooser"), p.tap(`button:has-text('${text}')`)]); await f.setFiles({ name: "kast.png", mimeType: "image/png", buffer: PIXEL }); };
     const placed = async () => (await t.call(p, "GET", "items")).items.filter((i) => i.section_id).length;
-    const read = (artist, title, certain = true) => ({ artist, title, catno: "", certain });
+    const read = (artist, title, certain = true) => `${certain ? "" : "? "}${artist}|${title}|`; // zoals Claude ze geeft
     // Bij elke fotoknop van de kast staat dat de foto naar Anthropic gaat.
     const told = async (where) => need((await p.locator("#crate input[type=file]").count()) > 0 && /Claude van Anthropic leest de foto/.test(await p.innerText("#crate")), `uitleg over Anthropic ontbreekt: ${where}`);
     await t.check("E4", async () => {

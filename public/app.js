@@ -938,7 +938,7 @@ function addScreen() {
   const photo = btn("Maak een foto", () => camera.click(), canScan ? "quiet" : "");
   const quota = h("strong", {});
   const showQuota = () => {
-    quota.textContent = me.photos_left ? `Nog ${me.photos_left} van ${me.photos_max} foto's deze maand.` : `Je ${me.photos_max} foto's voor deze maand zijn op. Op de 1e kun je weer verder.`;
+    quota.textContent = me.photos_left ? `Nog ${me.photos_left} van ${me.photos_max} foto's deze maand.` : "Je foto's voor deze maand zijn op. Op de 1e kun je weer verder.";
     photo.disabled = !me.photos_left;
   };
   showQuota();
@@ -1095,7 +1095,7 @@ function account() {
         me.discogs && local > 0 && h("div", { class: "notice" }, h("span", {}, `${count(local, "plaat staat", "platen staan")} alleen hier.`), btn("Ook op Discogs zetten", act(runPush))),
       ),
       me.admin && h("section", {}, h("h2", {}, "Beheer"), h("p", {}, "Alle gebruikers en wat ze in de app doen."), h("a", { class: "btn", href: "#/beheer" }, "Beheer openen")),
-      h("section", {}, h("h2", {}, "Je gegevens"), h("p", {}, me.email ? `Je logt in met ${me.email}.` : "Je logt in met Discogs.", " De beheerder van Platenkast kan je naam, e-mailadres, de waarde van je collectie volgens Discogs en je activiteit van de laatste 90 dagen zien, niet je notities of wachtwoord."), h("p", {}, "Bij inloggen, een account maken of koppelen bewaart Platenkast je IP-adres, en bij inloggen ook het ingevulde e-mailadres. Dat is tegen misbruik en wordt binnen twee dagen gewist."), h("p", {}, "Open je een plaat, dan zoekt je browser artiest en titel op bij Apple, voor de fragmenten. Apple ziet daarbij ook je IP-adres."), h("a", { class: "btn quiet", href: "/api/export" }, "Download als CSV")),
+      h("section", {}, h("h2", {}, "Je gegevens"), h("p", {}, me.email ? `Je logt in met ${me.email}.` : "Je logt in met Discogs.", " De beheerder van Platenkast kan je naam, e-mailadres, de waarde van je collectie volgens Discogs en je activiteit van de laatste 90 dagen zien, niet je notities of wachtwoord. Maak je foto's, dan onthouden we hoeveel dat deze maand kost, zodat het binnen de grens blijft. Dat bedrag verdwijnt als je je account verwijdert."), h("p", {}, "Bij inloggen, een account maken of koppelen bewaart Platenkast je IP-adres, en bij inloggen ook het ingevulde e-mailadres. Dat is tegen misbruik en wordt binnen twee dagen gewist."), h("p", {}, "Open je een plaat, dan zoekt je browser artiest en titel op bij Apple, voor de fragmenten. Apple ziet daarbij ook je IP-adres."), h("a", { class: "btn quiet", href: "/api/export" }, "Download als CSV")),
       h(
         "section",
         {},
