@@ -1112,7 +1112,7 @@ function adminPage(sub) {
     if (access === "password") out.append(btn("Uitloggen", act(async () => { await api("POST", "admin/logout"); history.replaceState(null, "", "#/beheer/inloggen"); render(); }), "quiet"));
     else out.append(h("a", { class: "btn quiet", href: "#/account" }, "Mijn account"));
     const notice = access === "account" && h("div", { class: "notice" }, h("span", {}, "Je bent hier via je eigen account. Beheer heeft nu ook een eigen login."), h("a", { class: "btn", href: "#/beheer/inloggen" }, "Probeer de nieuwe login"));
-    main.replaceChildren(...[notice, ...adminScreen()].filter(Boolean));
+    main.replaceChildren(...[notice, ...adminScreen(access)].filter(Boolean));
   };
   open().catch((e) => main.replaceChildren(h("p", { class: "lead", role: "alert" }, e.message), btn("Opnieuw proberen", render)));
   return [
@@ -1194,7 +1194,20 @@ const didWhat = (type) => DID[type] ?? (type.startsWith("rate") ? `gaf ${count(N
 const clock = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit" });
 const moment = (t) => `${day.format(t)} om ${clock.format(t)}`;
 
-function adminScreen() {
+function adminScreen(access) {
+  const logins = h("details", { class: "logins", hidden: true });
+  const loadLogins = async () => {
+    const list = (await adminApi("GET", "logins")).logins;
+    if (!list.length) return;
+    // Wie met het wachtwoord binnen is, ziet bovenaan de login van daarvoor; de nieuwste is die van jezelf.
+    const last = list[access === "password" ? 1 : 0];
+    logins.append(
+      h("summary", {}, last ? `Vorige login bij beheer: ${moment(last)}` : "Dit is de eerste login bij beheer"),
+      h("ol", {}, list.map((t) => h("li", {}, moment(t)))),
+      h("p", {}, "Alleen logins met het beheerwachtwoord, van de laatste 90 dagen. Staat er een bij die je niet herkent? ", h("a", { href: "#/beheer/wachtwoord" }, "Stel een nieuw wachtwoord in"), "."),
+    );
+    logins.hidden = false;
+  };
   const summary = h("p", { class: "lead", role: "status" }, "Laden");
   const search = h("input", { type: "search", placeholder: "Zoek op naam, e-mail of Discogs", "aria-label": "Zoek een gebruiker" });
   const people = h("ul", { class: "people" });
@@ -1259,12 +1272,14 @@ function adminScreen() {
     const week = (key) => users.filter((u) => u[key] > Date.now() - 7 * 864e5).length;
     summary.textContent = `${count(users.length, "gebruiker", "gebruikers")}. In de afgelopen week ${week("last_seen") === 1 ? "was er 1" : `waren er ${week("last_seen")}`} actief en ${week("created_at") === 1 ? "kwam er 1" : `kwamen er ${week("created_at")}`} bij.`;
     show(null);
+    await loadLogins();
   };
   open().catch((e) => { summary.textContent = e.message; });
   more.hidden = all.hidden = true;
   return [
     h("h1", { class: "head" }, "Beheer"),
     summary,
+    logins,
     h("div", { class: "admin" },
       h("section", {}, h("h2", {}, "Gebruikers"), search, people),
       h("section", {}, h("div", { class: "head" }, title, all), feed, more)),

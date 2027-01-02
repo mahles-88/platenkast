@@ -5,6 +5,7 @@ import { limit, ipOf, pruneAttempts } from "./auth.js";
 /* De beheerlogin: één wachtwoord, los van de accounts van verzamelaars. De hash staat in ADMIN_PASSWORD_HASH. */
 const SESSION_SECONDS = 60 * 60 * 8;
 const DEVICE_SECONDS = 60 * 60 * 24 * 180;
+const KEEP_LOGINS = 90 * 864e5;
 // De browser stuurt deze cookies alleen mee naar de beheerroutes, nooit vanaf een andere site.
 const ONLY_ADMIN = { path: "/api/admin", sameSite: "Strict" };
 
@@ -61,12 +62,20 @@ export async function adminLogin(request, env, body) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM admin_tokens WHERE expires_at < ? OR password <> ? OR id = ?").bind(now, version, await sha256(cookie(request, "beheer") ?? "")),
     pruneAttempts(env),
+    env.DB.prepare("DELETE FROM admin_logins WHERE created_at < ?").bind(now - KEEP_LOGINS),
+    env.DB.prepare("INSERT INTO admin_logins (created_at) VALUES (?)").bind(now),
     await add(session, "session", SESSION_SECONDS),
     ...(known ? [await add(known, "device", DEVICE_SECONDS)] : []),
   ]);
   const headers = new Headers({ "Set-Cookie": setCookie(request, "beheer", session, SESSION_SECONDS, ONLY_ADMIN) });
   if (known) headers.append("Set-Cookie", setCookie(request, "beheer_toestel", known, DEVICE_SECONDS, ONLY_ADMIN));
   return json({ ok: true }, 200, headers);
+}
+
+/** De laatste geslaagde logins, zodat de eigenaar het ziet als er een vreemde tussen zit. */
+export async function adminLogins(env) {
+  const { results } = await env.DB.prepare("SELECT created_at FROM admin_logins WHERE created_at >= ? ORDER BY id DESC LIMIT 10").bind(Date.now() - KEEP_LOGINS).all();
+  return json({ logins: results.map((r) => r.created_at) });
 }
 
 export async function adminLogout(request, env) {
