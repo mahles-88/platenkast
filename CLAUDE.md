@@ -27,3 +27,4 @@ Zet eerst de vorige versie terug (Vercel, Deployments, Instant Rollback, of `git
 - Andere threads werken tegelijk: haal eerst op en overschrijf nooit hun werk.
 - Elke aanroep van Claude telt mee met `countClaude` uit `src/usage.js`, direct na het antwoord. Anders kloppen de kosten op het dashboard niet.
 - Teksten in de app zijn Nederlands. Mobiel gaat voor.
+- Verander je iets dat de gebruiker ziet, doe dan eerst de toets in `qa/DESIGN.md`.
