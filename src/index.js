@@ -87,7 +87,7 @@ async function route(request, env) {
       await env.DB.batch(
         ["alerts", "events", "placements", "sections", "items", "notes", "plays", "sessions", "oauth_requests"]
           .map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id))
-          .concat(env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id)),
+          .concat(auth.forgetAttempts(env, user), env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id)),
       );
       return json({ ok: true }, 200, { "Set-Cookie": setCookie(request, "sid", "", 0) });
   }
