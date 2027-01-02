@@ -38,6 +38,10 @@ Ida Falk|North Room|2015|Jazz|Modal|Halfsteen
 Dansorkest Delta|Middernacht|1980|Funk / Soul|Disco|Zonnesteek
 Betonvogel|Kruispunt|2001|Electronic|Deep House|Loods 6`;
 
+// Verzonnen vraagprijzen: nu, 30 dagen en een jaar geleden.
+const ASKS = [[18.5, 21, 15], [32, 29.5, 41], [24, 24, null]];
+const ask = (id) => ASKS[(id + 2) % 3];
+
 const TRACKS = ["Aankomst", "Tussen De Rails", "Zout", "Lichtval", "De Lange Bocht", "Stilstand", "Thuis"];
 
 export function createDemo() {
@@ -51,6 +55,8 @@ export function createDemo() {
   const plays = [[3, 1], [7, 1], [3, 4], [14, 6], [1, 9], [3, 15]].map(([release_id, ago]) => ({ release_id, played_at: Date.now() - ago * DAY }));
   let next = 100;
   let items = catalog.slice(0, 21).map((r, i) => ({ ...r, id: `d${i}`, list: i < 18 ? "collection" : "wants", on_discogs: 0, rating: i < 18 ? [5, 3, 5, 4, 0, 4][i % 6] : 0, added_at: Date.now() - i * 9 * DAY, note: i === 2 ? "Gevonden op Koningsdag, hoes heeft een vouw." : null }));
+  // Eén alarm is al afgegaan, zodat je ziet hoe een melding eruitziet.
+  items[18].alert = 20;
 
   const withPlays = (i) => {
     const mine = plays.filter((p) => p.release_id === i.release_id);
@@ -63,7 +69,16 @@ export function createDemo() {
     const at = `${method} ${area}${action ? "/" + action : ""}`;
     const release = catalog.find((r) => r.release_id === Number(id ?? body.release_id));
     if (at === "GET items") return { items: items.map(withPlays).sort((a, b) => b.added_at - a.added_at) };
-    if (at === "GET prices") return { prices: items.filter((i) => i.list === "wants").map((i, n) => ({ release_id: i.release_id, lowest: [18.5, 32, 24][n % 3], for_sale: 6 + n, month: [21, 29.5, 24][n % 3], year: [15, 41, null][n % 3], since: "2026-06-01" })) };
+    if (at === "GET prices") return { prices: items.filter((i) => i.list === "wants").map((i) => { const [lowest, month, year] = ask(i.release_id); return { release_id: i.release_id, lowest, for_sale: 9, month, year, since: "2026-06-01" }; }) };
+    if (at === "POST alerts") return { alerts: items.filter((i) => i.alert >= ask(i.release_id)[0] && !i.seen).map((i) => ({ release_id: i.release_id, max: i.alert, price: ask(i.release_id)[0] })) };
+    if (area === "alerts") {
+      const want = items.find((i) => i.list === "wants" && i.release_id === Number(id));
+      if (action) want.seen = true;
+      else {
+        if (want.alert !== body.max) want.seen = false;
+        want.alert = body.max ?? null;
+      }
+    }
     if (at === "POST prices") return { done: true };
     if (at === "GET plays") return { plays: [...plays].sort((a, b) => b.played_at - a.played_at) };
     if (at === "GET search") {
@@ -73,7 +88,7 @@ export function createDemo() {
       return { pages: 1, results: hits.map((r) => ({ ...r, title: `${r.artist} - ${r.title}`, artist: undefined, country: "Nederland" })) };
     }
     if (at === "GET releases")
-      return { ...release, videos: [], country: "Nederland", released: String(release.year), community: { average: 4.2, count: 87 }, lowest_price: 14 + release.release_id, for_sale: 9, tracklist: TRACKS.map((title, i) => ({ type: "track", position: i < 4 ? `A${i + 1}` : `B${i - 3}`, title, duration: `${3 + (i % 4)}:${10 + i * 6}` })) };
+      return { ...release, videos: [], country: "Nederland", released: String(release.year), community: { average: 4.2, count: 87 }, lowest_price: ask(release.release_id)[0], for_sale: 9, tracklist: TRACKS.map((title, i) => ({ type: "track", position: i < 4 ? `A${i + 1}` : `B${i - 3}`, title, duration: `${3 + (i % 4)}:${10 + i * 6}` })) };
     if (at === "POST items") {
       if (body.list === "collection") items = items.filter((i) => !(i.list === "wants" && i.release_id === release.release_id));
       items.push({ ...release, id: `d${next++}`, list: body.list, on_discogs: 0, rating: 0, added_at: Date.now(), note: null });
