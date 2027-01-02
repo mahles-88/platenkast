@@ -8,7 +8,7 @@ const ago = (n) => dayOf(Date.now() - n * DAY);
 
 /**
  * Bewaart de prijs van vandaag, als de plaat bij iemand op de wantlist staat, en werkt de alarmen bij:
- * op of onder de grens gaat een alarm af, erboven staat het weer scherp. Niet te koop verandert niets.
+ * op of onder de grens gaat een alarm af, erboven of uitverkocht staat het weer scherp.
  */
 export async function record(env, releaseId, { lowest_price, num_for_sale } = {}) {
   const lowest = num_for_sale ? (lowest_price ?? null) : null;
@@ -20,10 +20,10 @@ export async function record(env, releaseId, { lowest_price, num_for_sale } = {}
     ).bind(releaseId, ago(0), lowest, num_for_sale ?? 0),
     env.DB.prepare(
       `UPDATE alerts SET checked_at = ?2,
-         hit_at = CASE WHEN max_price < ?3 THEN NULL WHEN max_price >= ?3 THEN COALESCE(hit_at, ?2) ELSE hit_at END,
-         seen_at = CASE WHEN max_price < ?3 THEN NULL ELSE seen_at END
+         hit_at = CASE WHEN ?4 OR max_price < ?3 THEN NULL WHEN max_price >= ?3 THEN COALESCE(hit_at, ?2) ELSE hit_at END,
+         seen_at = CASE WHEN ?4 OR max_price < ?3 THEN NULL ELSE seen_at END
        WHERE release_id = ?1`,
-    ).bind(releaseId, Date.now(), lowest === null ? null : Math.round(lowest * 100) / 100),
+    ).bind(releaseId, Date.now(), lowest === null ? null : Math.round(lowest * 100) / 100, num_for_sale ? 0 : 1),
   ]);
 }
 

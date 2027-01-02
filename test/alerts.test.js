@@ -32,7 +32,7 @@ async function setup(t) {
   return { env, DB, shop, user, want, later, check, cron };
 }
 
-test("een alarm meldt één keer, en pas weer na een prijs boven de grens of een nieuwe grens", async (t) => {
+test("een alarm meldt één keer, en pas weer na een hogere prijs, uitverkocht of een nieuwe grens", async (t) => {
   const { env, shop, user, want, later, check, cron } = await setup(t);
   await want(1);
   await setAlert(env, user, "1", { max: 20 });
@@ -50,8 +50,16 @@ test("een alarm meldt één keer, en pas weer na een prijs boven de grens of een
   for (const price of [20, 12]) { shop.price = price; await later(); await cron(); assert.deepEqual(await check(), []); }
   await setAlert(env, user, "1", { max: 20 });
   assert.deepEqual(await check(), []);
-  // Tijdelijk uitverkocht telt niet als boven de grens.
-  for (const price of [null, 12]) { shop.price = price; await later(); await cron(); assert.deepEqual(await check(), []); }
+  // Uitverkocht en daarna weer te koop is een ander exemplaar: opnieuw melden, ook weer één keer.
+  shop.price = null;
+  await later(); await cron();
+  assert.deepEqual(await check(), []);
+  shop.price = 12;
+  await later(); await cron();
+  assert.equal((await check())[0].price, 12);
+  await seeAlert(env, user, "1");
+  await later(); await cron();
+  assert.deepEqual(await check(), []);
 
   shop.price = 20.01;
   await later(); await cron();
@@ -84,7 +92,7 @@ test("een melding toont alleen een verse prijs", async (t) => {
     shop.status = status;
     assert.deepEqual(await check(), [{ release_id: 1, max: 15, price: null }]);
   }
-  // Uitverkocht: de melding wacht. Duurder geworden: ze vervalt.
+  // Uitverkocht of duurder geworden: de melding vervalt.
   shop.status = 200;
   shop.price = null;
   assert.deepEqual(await check(), []);
