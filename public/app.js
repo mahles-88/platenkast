@@ -25,6 +25,7 @@ function h(tag, props = {}, ...children) {
 
 async function api(method, path, body) {
   if (demo) return demo(method, path, body);
+  const mine = visit;
   let res;
   try {
     res = await fetch(`/api/${path}`, {
@@ -36,9 +37,11 @@ async function api(method, path, body) {
     throw new Error("Geen verbinding. Controleer je internet en probeer het opnieuw.");
   }
   const data = await res.json().catch(() => ({ message: "De server gaf een onleesbaar antwoord." }));
+  // Intussen uitgelogd of iemand anders: dit antwoord hoort niet meer bij dit scherm.
+  if (mine !== visit) throw Object.assign(new Error(""), { code: "stale" });
   if (res.ok) return data;
   if (data.error === "session") {
-    me = null;
+    forget();
     $record.close();
     render();
   }
@@ -47,6 +50,7 @@ async function api(method, path, body) {
 
 let toastTimer;
 function toast(text) {
+  if (!text) return;
   $toast.textContent = text;
   // Als popover staat de melding ook boven een open plaat.
   $toast.popover = "manual";
@@ -101,6 +105,7 @@ function cover(item, big) {
 
 /* Toestand */
 let me = null;
+let visit = 0; // loopt op bij elk vertrek van een gebruiker
 let demo = null; // voorbeeldkast in de browser, zonder server
 let items = [];
 let sections = []; // vakken van de kast, op volgorde
@@ -110,6 +115,32 @@ let syncing = null;
 const filters = { q: "", format: "", genre: "", label: "", decade: "", sort: "added" };
 let lastSearch = { q: "", page: 1, pages: 0, results: null };
 let stopCamera = () => {};
+
+/** Wist alles wat bij de vorige gebruiker hoort. */
+function forget() {
+  visit++;
+  me = null;
+  demo = null;
+  items = [];
+  sections = [];
+  cabinet = [];
+  cabinetView = null;
+  cabinetHits = null;
+  shelfItem = null;
+  goal = null;
+  syncing = null;
+  prices = new Map();
+  clearTimeout(typing);
+  lastSearch = { q: "", page: 1, pages: 0, results: null };
+  Object.assign(filters, { q: "", format: "", genre: "", label: "", decade: "", sort: "added" });
+}
+
+/** Voor werk in stappen: verzoeken die stoppen zodra deze gebruiker weg is, ook na een wachttijd. */
+function bound() {
+  const mine = visit;
+  const check = () => { if (mine !== visit) throw Object.assign(new Error(""), { code: "stale" }); };
+  return { api: async (...args) => { check(); return api(...args); }, load: async () => { check(); await load(); } };
+}
 
 const collection = () => items.filter((i) => i.list === "collection");
 const wants = () => items.filter((i) => i.list === "wants");
@@ -132,6 +163,7 @@ async function runSync() {
   if (syncing) return;
   syncing = "Discogs ophalen";
   showSync();
+  const { api, load } = bound();
   try {
     let step = {};
     while (!step.done) {
@@ -149,6 +181,7 @@ async function runSync() {
     me = (await api("GET", "me")).user;
     await load();
   } catch (e) {
+    if (e.code === "stale") return;
     if (e.code !== "sync_replaced") toast(e.message);
   }
   syncing = null;
@@ -450,7 +483,7 @@ function drawCrate() {
     document.getElementById("sections").replaceChildren();
     const narrowed = ["q", "format", "genre", "label", "decade"].some((key) => filters[key].trim());
     cabinetView ??= createCabinetView({
-      h, btn, act, toast, api, count, cover, load, still, shrink, collection, goTo: goToSection,
+      h, btn, act, toast, count, cover, still, shrink, ...bound(), collection, goTo: goToSection,
       me: () => me, demo: () => Boolean(demo), sections: () => sections, cabinet: () => cabinet, matches: () => cabinetHits,
     });
     cabinetHits = narrowed ? new Set(list.map((i) => i.id)) : null;
@@ -952,14 +985,7 @@ function adminScreen() {
 }
 
 function reset() {
-  me = null;
-  demo = null;
-  items = [];
-  sections = [];
-  cabinet = [];
-  cabinetView = null;
-  lastSearch = { q: "", page: 1, pages: 0, results: null };
-  Object.assign(filters, { q: "", format: "", genre: "", label: "", decade: "", sort: "added" });
+  forget();
   location.hash = "#/";
   render();
 }

@@ -14,6 +14,9 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | A4 | CSV-download bevat alle platen | Auto |
 | A5 | Account verwijderen; daarna kun je niet meer inloggen | Auto |
 | A6 | Account vertelt dat IP-adressen kort worden bewaard en wat Apple te zien krijgt | Auto |
+| A6 | Na een andere login in hetzelfde tabblad begint alles leeg | Auto |
+| A7 | Idem met een half aangepaste kast | Auto |
+| A8 | Idem terwijl er nog een foto wordt gelezen | Auto |
 | K1 | Vegen schuift door de kast en opent niets per ongeluk | Auto |
 | K2 | Eerste tik draait de plaat, tweede tik opent hem | Auto |
 | K3 | De hoes vliegt uit de kast en netjes terug | Auto |
