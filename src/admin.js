@@ -67,7 +67,7 @@ export async function admin(env, request, user, area, params, body) {
   if (at === "POST login") return adminLogin(request, env, body);
   if (at === "POST logout") return adminLogout(request, env);
   const own = await adminSession(request, env);
-  if (at === "GET session") return json({ access: own ? "password" : user?.is_admin ? "account" : null });
+  if (at === "GET session") return json({ access: own ? "password" : user?.is_admin ? "account" : null, until: own?.expires_at ?? null });
   if (!own && !user) throw new HttpError(401, "admin_session", "Log eerst in bij beheer.");
   if (at === "POST claim" && user) return claim(env, user, body);
   // Voor ieder ander bestaat de beheerpagina niet.

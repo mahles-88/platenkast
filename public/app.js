@@ -1125,6 +1125,20 @@ async function adminApi(method, path) {
   }
 }
 
+/** Namen en activiteit blijven niet staan als de toegang voorbij is: niet na 8 uur, en niet na uitloggen in een ander tabblad. */
+let guard = () => {};
+function guardAdmin(main, until) {
+  const check = async () => {
+    if (!main.isConnected || document.hidden) return;
+    const { access } = await api("GET", "admin/session");
+    if (!access && main.isConnected) render();
+  };
+  guard = () => check().catch(() => {});
+  if (until) setTimeout(() => main.isConnected && render(), Math.max(0, until - Date.now()) + 1000);
+}
+document.addEventListener("visibilitychange", () => guard());
+window.addEventListener("focus", () => guard());
+
 function adminPage(sub) {
   const out = h("div", { class: "actions" });
   const main = h("main", {}, h("p", { class: "lead", role: "status" }, "Laden"));
@@ -1141,9 +1155,10 @@ function adminPage(sub) {
       }
     }
     if (sub === "wachtwoord") return main.replaceChildren(...adminPassword());
-    const { access } = await api("GET", "admin/session");
+    const { access, until } = await api("GET", "admin/session");
     if (!main.isConnected) return;
     if (!access || (sub === "inloggen" && access !== "password")) return main.replaceChildren(...adminDoor());
+    guardAdmin(main, until);
     if (access === "password") out.append(btn("Uitloggen", act(async () => { await api("POST", "admin/logout"); history.replaceState(null, "", "#/beheer/inloggen"); render(); }), "quiet"));
     else out.append(h("a", { class: "btn quiet", href: "#/account" }, "Mijn account"));
     const notice = access === "account" && h("div", { class: "notice" }, h("span", {}, "Je bent hier via je eigen account. Beheer heeft nu ook een eigen login."), h("a", { class: "btn", href: "#/beheer/inloggen" }, "Probeer de nieuwe login"));

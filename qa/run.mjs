@@ -410,8 +410,29 @@ const groups = {
       need((await a.locator(".logins li").count()) === 2, "niet alle logins staan in de lijst");
       const over = await a.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       need(over <= 0, `beheer is ${over}px te breed`);
-      await a.tap("button:has-text('Uitloggen')");
+    });
+    await t.check("B8", async () => {
+      const left = () => a.evaluate(() => /@example\.com/.test(document.body.textContent));
+      // Uitgelogd in een ander tabblad; dit tabblad komt weer in beeld.
+      need(await left(), "geen gegevens om te controleren");
+      await t.call(a, "POST", "admin/logout");
+      await a.evaluate(() => dispatchEvent(new Event("focus")));
       await a.waitForSelector("text=Beheerwachtwoord");
+      need(!(await left()), "gegevens blijven staan na uitloggen");
+      // De tijd is om terwijl de pagina open staat.
+      await t.call(a, "POST", "admin/login", { password: "demo-beheerwachtwoord" });
+      let first = true;
+      await a.route("**/api/admin/session", async (r) => {
+        const json = first ? { access: "password", until: Date.now() + 1000 } : { access: null, until: null };
+        first = false;
+        await r.fulfill({ json });
+      });
+      await a.reload();
+      await a.waitForSelector(".people button");
+      await a.waitForSelector("text=Beheerwachtwoord");
+      need(!(await left()), "gegevens blijven staan na verlopen");
+      await a.unroute("**/api/admin/session");
+      await t.call(a, "POST", "admin/logout");
     });
     await t.check("B6", async () => {
       const sent = [];

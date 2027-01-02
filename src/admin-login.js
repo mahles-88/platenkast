@@ -16,15 +16,14 @@ function passwordHash(env) {
   return Number(iterations) >= 600_000 ? value : null;
 }
 
-/** Het cookie als het geldig is, niet verlopen en gemaakt met het huidige wachtwoord. */
+/** De rij bij het cookie als dat geldig is, niet verlopen en gemaakt met het huidige wachtwoord. */
 async function valid(request, env, name, kind) {
   const hash = passwordHash(env);
   const token = cookie(request, name);
   if (!hash || !token) return null;
-  const row = await env.DB.prepare("SELECT id FROM admin_tokens WHERE id = ? AND kind = ? AND password = ? AND expires_at > ?")
+  return env.DB.prepare("SELECT id, expires_at FROM admin_tokens WHERE id = ? AND kind = ? AND password = ? AND expires_at > ?")
     .bind(await sha256(token), kind, await sha256(hash), Date.now())
     .first();
-  return row && row.id;
 }
 
 export const adminSession = (request, env) => valid(request, env, "beheer", "session");
@@ -43,7 +42,7 @@ function addressOf(request) {
 export async function adminLogin(request, env, body) {
   // Een bekend toestel heeft een eigen teller. Zo kan een buitenstaander die de gezamenlijke teller vol houdt de eigenaar niet buitensluiten.
   const device = await valid(request, env, "beheer_toestel", "device");
-  if (device) await limit(env, `beheer:toestel:${device}`, 10, 15);
+  if (device) await limit(env, `beheer:toestel:${device.id}`, 10, 15);
   else {
     await limit(env, `beheer:adres:${addressOf(request)}`, 10, 15);
     await limit(env, "beheer:totaal", 50, 15);
