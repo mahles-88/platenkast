@@ -2,6 +2,8 @@ import { createShelf } from "./shelf.js";
 import { findPreviews } from "./previews.js";
 import { fly, frameOf } from "./flight.js";
 import { artwork, createDemo } from "./demo.js";
+import { best, judge } from "./match.js";
+import { scan } from "./scanner.js";
 
 const $app = document.getElementById("app");
 const $record = document.getElementById("record");
@@ -105,6 +107,7 @@ let syncing = null;
 const filters = { q: "", format: "", genre: "", label: "", decade: "", sort: "added" };
 let lastSearch = { q: "", page: 1, pages: 0, results: null };
 let stopCamera = () => {};
+let recheck = () => {}; // toetst de zoekresultaten opnieuw aan je kast
 
 const collection = () => items.filter((i) => i.list === "collection");
 const wants = () => items.filter((i) => i.list === "wants");
@@ -430,6 +433,7 @@ function library() {
       h("input", { type: "search", placeholder: "Zoek in je collectie", "aria-label": "Zoek in je collectie", value: filters.q, oninput: (e) => { filters.q = e.target.value; drawCrate(); } }),
       h("div", { class: "picks" },
       btn("Kies een plaat voor me", pickRandom, "pink"),
+      canScan && matchMedia("(pointer: coarse)").matches && h("a", { class: "btn quiet", href: "#/toevoegen/scan" }, "Heb ik deze al?"),
       picker("format", "Formaat", choice("Alle formaten", uniq(formatName))),
       picker("genre", "Genre", choice("Alle genres", uniq((i) => i.genres))),
       picker("label", "Label", choice("Alle labels", uniq((i) => i.label))),
@@ -474,12 +478,18 @@ async function add(release_id, list) {
   toast(list === "wants" ? "Op je wantlist gezet" : "Toegevoegd aan je collectie");
 }
 
+const canScan = Boolean(navigator.mediaDevices?.getUserMedia);
+const isBarcode = (q) => /^\d{8,14}$/.test(q.replace(/[\s-]/g, ""));
+const edition = (i) => [i.year, i.format, i.label, i.catno].filter(Boolean).join(", ");
+
 function resultRow(r) {
   const li = h("li");
   const draw = () => {
     const owned = collection().filter((i) => i.release_id === r.release_id);
     const wanted = wants().some((i) => i.release_id === r.release_id);
-    const addTo = (list) => act(async () => { await add(r.release_id, list); draw(); });
+    const addTo = (list) => act(async () => { await add(r.release_id, list); recheck(); });
+    const mine = owned.length ? {} : best([r], collection());
+    const wish = owned.length || wanted ? {} : best([r], wants());
     li.replaceChildren(
       cover(r),
       h(
@@ -488,6 +498,8 @@ function resultRow(r) {
         h("button", { type: "button", class: "link open", onclick: () => openRecord(owned[0] ?? r, li.querySelector(".cover")) }, r.title),
         h("p", { class: "soft" }, [r.year, r.country, r.format, r.label, r.catno].filter(Boolean).join(", ")),
         owned.length > 0 && h("p", {}, h("strong", {}, owned.length === 1 ? "In je collectie" : `${owned.length} keer in je collectie`)),
+        mine.kind && h("p", {}, h("strong", {}, mine.kind === "pressing" ? "Andere persing in je collectie" : "Lijkt op een plaat in je collectie"), h("span", { class: "soft" }, ` ${edition(mine.items[0])}`)),
+        wish.kind && h("p", {}, h("strong", {}, wish.kind === "pressing" ? "Andere persing op je wantlist" : "Lijkt op een plaat op je wantlist")),
       ),
       h(
         "div",
@@ -499,6 +511,34 @@ function resultRow(r) {
   };
   draw();
   return li;
+}
+
+/** Het antwoord op "heb ik deze al?", met jouw exemplaar uit het schap. */
+function verdict(found) {
+  const { tone, title, text, show } = found;
+  const [item] = show;
+  const box = h("section", { class: `verdict ${tone}` }, h("h2", {}, title), text && h("p", {}, text));
+  if (show.length > 1) box.append(h("ul", { class: "crate small" }, show.slice(0, 12).map(tile)));
+  if (show.length !== 1) return box;
+  const list = collection().sort(SORTS[filters.sort][1]);
+  const at = list.indexOf(item);
+  const mine = (shelf = createShelf({ items: list, label: "Jouw exemplaar op het schap", start: still.matches ? at : Math.max(0, at - 9), onOpen: (i) => openRecord(i) }));
+  box.append(mine.root, h("div", { class: "yours" },
+    h("button", { type: "button", class: "link open", onclick: () => openRecord(item) }, item.title),
+    h("p", {}, item.artist),
+    h("p", { class: "soft" }, `Jouw exemplaar: ${edition(item)}`)));
+  // De rij bladert naar jouw plaat, die daarna naar voren draait tot je zelf gaat bladeren.
+  const turn = async () => {
+    if (shelf !== mine || $record.open) return;
+    await mine.present(at);
+    mine.root.addEventListener("scroll", () => !$record.open && mine.release(), { once: true });
+  };
+  setTimeout(() => {
+    if (shelf !== mine) return;
+    mine.spinTo(at);
+    setTimeout(turn, still.matches ? 100 : 1100);
+  }, 250);
+  return box;
 }
 
 /** Verkleint een foto tot JPEG van hooguit 1400 pixels, zodat hij snel verstuurd is. */
@@ -517,59 +557,99 @@ async function shrink(file) {
 
 function addScreen() {
   const results = h("ul", { class: "results" });
-  const status = h("p", { class: "lead" });
+  const status = h("p", { class: "lead", role: "status" });
+  const answer = h("div", { role: "status" });
   const more = btn("Meer resultaten", null, "quiet");
   const input = h("input", { type: "search", name: "q", required: true, placeholder: "Artiest, titel, catalogusnummer of barcode", "aria-label": "Zoek op Discogs", value: lastSearch.q });
-  const video = h("video", { hidden: true, playsinline: true, muted: true });
+  const video = h("video", { playsinline: true, muted: true });
+  const lamp = btn("Lamp aan", null, "quiet");
+  const tip = h("p", { class: "lead", role: "status" });
+  const viewer = h("div", { class: "viewer", hidden: true }, h("div", { class: "window" }, video), tip, h("div", { class: "actions" }, btn("Stoppen", () => stopCamera(), "quiet"), lamp));
   let latest = 0;
 
+  const clear = () => {
+    dropShelf();
+    for (const el of [results, answer]) el.replaceChildren();
+    more.hidden = again.hidden = true;
+    shot.hidden = true;
+  };
   const draw = () => {
+    dropShelf();
+    const found = lastSearch.results && judge(lastSearch.results, items, isBarcode(lastSearch.q));
+    answer.replaceChildren(...(found ? [verdict(found)] : []));
     results.replaceChildren(...(lastSearch.results ?? []).map(resultRow));
     more.hidden = lastSearch.page >= lastSearch.pages;
-    status.textContent = lastSearch.results && !lastSearch.results.length ? "Niets gevonden. Probeer alleen de artiest, of het nummer op de rug van de hoes." : "";
+    again.hidden = !canScan || !isBarcode(lastSearch.q);
+    status.textContent = lastSearch.results && !lastSearch.results.length ? isBarcode(lastSearch.q) ? `Discogs kent barcode ${lastSearch.q} niet, dus we weten niet of je deze hebt. Zoek op artiest en titel.` : "Niets gevonden. Probeer alleen de artiest, of het nummer op de rug van de hoes." : "";
   };
   const find = async (q, page) => {
     const ticket = ++latest;
+    if (page === 1) clear();
     status.textContent = "Zoeken";
+    const slow = setTimeout(() => { if (ticket === latest) status.textContent = "Nog aan het zoeken, de verbinding is traag"; }, 5000);
+    let limit;
     try {
-      const data = await api("GET", `search?${new URLSearchParams({ q, page })}`);
+      const data = await Promise.race([
+        api("GET", `search?${new URLSearchParams({ q, page })}`),
+        new Promise((_, no) => { limit = setTimeout(() => no(new Error("Dit duurt te lang. Zoek beter bereik en tik op Zoeken.")), 30_000); }),
+      ]);
       if (ticket !== latest) return;
       lastSearch = { q, page, pages: data.pages, results: page > 1 ? [...lastSearch.results, ...data.results] : data.results };
       draw();
     } catch (e) {
       if (ticket === latest) status.textContent = e.message;
+    } finally {
+      clearTimeout(slow);
+      clearTimeout(limit);
     }
   };
   more.addEventListener("click", act(() => find(lastSearch.q, lastSearch.page + 1)));
 
-  const scan = async () => {
+  const startScan = async () => {
     stopCamera();
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }).catch(() => {
-      throw new Error("Geen toegang tot de camera. Typ het nummer onder de barcode in.");
+    const mine = ++latest;
+    clear();
+    input.value = "";
+    lastSearch = { q: "", page: 1, pages: 0, results: null };
+    status.textContent = "";
+    tip.textContent = "Camera starten";
+    viewer.hidden = false;
+    lamp.hidden = true;
+    snap.hidden = true;
+    const run = scan(video, {
+      onReady: ({ torch }) => {
+        tip.textContent = "Houd de barcode in beeld";
+        if (!torch) return;
+        let on = false;
+        lamp.textContent = "Lamp aan";
+        lamp.hidden = false;
+        lamp.onclick = act(async () => { await torch(!on); on = !on; lamp.textContent = on ? "Lamp uit" : "Lamp aan"; });
+      },
+      onSlow: () => { tip.textContent = "Lukt het niet? Houd de plaat iets verder weg en voorkom schittering, of stop en typ het nummer onder de barcode."; },
     });
-    let live = true;
-    stopCamera = () => { live = false; stream.getTracks().forEach((t) => t.stop()); video.hidden = true; };
-    if (!video.isConnected) return stopCamera();
-    video.srcObject = stream;
-    video.hidden = false;
-    await video.play();
-    const detector = new BarcodeDetector({ formats: ["ean_13", "upc_a", "ean_8", "upc_e"] });
-    const look = async () => {
-      if (!live) return;
-      const [hit] = await detector.detect(video).catch(() => []);
-      if (!live) return;
-      if (!hit) return setTimeout(look, 200);
-      stopCamera();
-      input.value = hit.rawValue;
-      find(hit.rawValue, 1);
-    };
-    look();
+    stopCamera = () => { run.stop(); viewer.hidden = true; snap.hidden = false; stopCamera = () => {}; };
+    const end = stopCamera;
+    try {
+      const code = await run.done;
+      if (stopCamera === end) end();
+      if (!video.isConnected) return;
+      // Zelf gestopt: laat een zoekopdracht die intussen loopt met rust.
+      if (!code) return void (latest === mine && (status.textContent = ""));
+      input.value = code;
+      await find(code, 1);
+      if (answer.firstChild) answer.scrollIntoView({ behavior: still.matches ? "auto" : "smooth", block: "start" });
+    } catch (e) {
+      if (stopCamera === end) end();
+      status.textContent = e.message;
+    }
   };
+  const scanner = btn("Scan een barcode", startScan);
+  const again = btn("Scan de volgende", startScan);
 
   // Een foto van de hoes: verkleinen op het toestel, daarna laten herkennen.
   const shot = h("img", { class: "shot", alt: "Je foto", hidden: true });
   const camera = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true });
-  const photo = btn("Maak een foto", () => camera.click());
+  const photo = btn("Maak een foto", () => camera.click(), canScan ? "quiet" : "");
   const quota = h("strong", {});
   const showQuota = () => {
     quota.textContent = me.photos_left ? `Nog ${me.photos_left} van ${me.photos_max} foto's deze maand.` : `Je ${me.photos_max} foto's voor deze maand zijn op. Op de 1e kun je weer verder.`;
@@ -583,8 +663,7 @@ function addScreen() {
     stopCamera();
     const ticket = ++latest;
     photo.disabled = true;
-    results.replaceChildren();
-    more.hidden = true;
+    clear();
     status.textContent = "We zoeken uit welke plaat dit is";
     try {
       const src = await shrink(file);
@@ -607,20 +686,30 @@ function addScreen() {
     }
   });
 
+  const snap = h("div", { class: "snap", hidden: !canScan && !me.photo }, canScan && scanner, me.photo && [photo, camera, shot], me.photo && h("p", { class: "soft" }, quota, " Van de hoes of het label. Claude van Anthropic leest de foto; Platenkast bewaart hem niet."));
+
   draw();
+  recheck = draw;
+  // Rechtstreeks vanuit je collectie: meteen scannen, maar niet opnieuw bij terugbladeren.
+  if (route()[1] === "scan") {
+    history.replaceState(null, "", "#/toevoegen");
+    if (canScan) queueMicrotask(startScan);
+  }
   return [
-    h("h1", { class: "head" }, "Plaat toevoegen"),
-    me.photo && h("div", { class: "snap" }, photo, camera, shot, h("p", { class: "soft" }, quota, " Van de hoes of het label. Claude van Anthropic leest de foto; Platenkast bewaart hem niet.")),
+    h("h1", { class: "head" }, "Plaat zoeken of toevoegen"),
+    h("p", { class: "soft hint" }, "Je ziet meteen of je hem al hebt, ook als het een andere persing is."),
+    viewer,
+    snap,
     h(
       "form",
-      { class: "searchbar", onsubmit: (e) => { e.preventDefault(); find(input.value.trim(), 1); } },
+      { class: "searchbar", onsubmit: (e) => { e.preventDefault(); stopCamera(); input.blur(); find(input.value.trim(), 1); } },
       input,
       h("button", { class: "btn" }, "Zoeken"),
-      "BarcodeDetector" in window && navigator.mediaDevices && btn("Scannen", act(scan), "quiet"),
     ),
-    video,
     status,
+    answer,
     results,
+    again,
     more,
   ];
 }
@@ -1131,7 +1220,8 @@ $record.addEventListener("close", () => {
   $record.replaceChildren();
   origin = null;
   shelf?.release();
-  if (!me || route()[0] === "toevoegen" || JSON.stringify(items) === before) return;
+  if (!me || JSON.stringify(items) === before) return;
+  if (route()[0] === "toevoegen") return recheck();
   // Staan dezelfde platen er nog, dan blijft het schap staan en verandert alleen de tekst.
   const fresh = shelf ? filtered() : [];
   if (shelf && fresh.length === shelf.items.length && fresh.every((x, n) => x.id === shelf.items[n].id)) {
@@ -1150,6 +1240,7 @@ const SCREENS = {
 
 function render() {
   stopCamera();
+  recheck = () => {};
   dropShelf();
   const [name, code] = route();
   if (name === "melding") {
