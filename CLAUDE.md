@@ -25,4 +25,5 @@ Zet eerst de vorige versie terug (Vercel, Deployments, Instant Rollback, of `git
 - De repo is openbaar: geen sleutels, persoonsgegevens of onopgeloste lekken in code, commits of branches.
 - Pas een test nooit aan om hem te laten slagen, tenzij het gewenste gedrag echt is veranderd.
 - Andere threads werken tegelijk: haal eerst op en overschrijf nooit hun werk.
+- Elke aanroep van Claude telt mee met `countClaude` uit `src/usage.js`, direct na het antwoord. Anders kloppen de kosten op het dashboard niet.
 - Teksten in de app zijn Nederlands. Mobiel gaat voor.
