@@ -281,7 +281,10 @@ const groups = {
   async beheer(t) {
     const p = await t.open(DESK, "/#/beheer/demo-code");
     await t.check("B1", async () => { await p.click("text=Inloggen met Discogs"); await p.click("text=Toestaan"); await p.waitForSelector(".people button"); await p.waitForSelector(".feed li"); });
-    await t.check("B2", async () => { need(/waard/.test(await p.innerText(".people")), "collectiewaarde ontbreekt"); });
+    await t.check("B2", async () => {
+      // De waarde komt pas binnen als het bijwerken met Discogs klaar is.
+      await p.waitForFunction(() => /waard/.test(document.querySelector(".people")?.innerText)).catch(() => { throw new Error("collectiewaarde ontbreekt"); });
+    });
     await t.check("B3", async () => {
       const g = await t.user(PHONE, "/#/beheer");
       await g.waitForFunction(() => location.hash === "#/account");
