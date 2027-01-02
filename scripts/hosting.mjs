@@ -3,6 +3,7 @@
 // Werkt alleen waar de netwerkproxy de toegang tot Vercel en Turso regelt; er staan hier geen sleutels in.
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { BUDGET } from "../src/usage.js";
 
 const V = "https://api.vercel.com", T = "https://api.turso.tech/v1", SITE = "https://platenkast.mahles.nl";
 const PRICE = { "claude-opus-5-6": [4, 20] }; // dollar per miljoen tokens: invoer, uitvoer
@@ -76,7 +77,7 @@ const claude = app && (() => {
   }
   const list = Object.values(months).sort((a, b) => a.month.localeCompare(b.month)), real = list.filter((m) => m.measured && m.scans);
   const perScan = real.length ? sum(real, "dollars") / sum(real, "scans") : each;
-  return { month: app.month, months: list, perScan, measured: real.length > 0, logging: app.claude !== null, maxMonth: app.users * 10 * perScan, maxDay: 400 * perScan };
+  return { month: app.month, months: list, perScan, measured: real.length > 0, logging: app.claude !== null, maxUser: BUDGET / 1e4, maxMonth: (app.users * BUDGET) / 1e4 };
 })();
 
 const speed = attempt("Snelheid", () => Object.fromEntries([["page", "/"], ["api", "/api/me"]].map(([k, path]) => {

@@ -3,17 +3,20 @@ import { limit } from "./auth.js";
 import { log } from "./admin.js";
 import { client } from "./discogs.js";
 import { listItems, toResult } from "./library.js";
-import { checkPhoto, month, readPhoto, TOTAL } from "./identify.js";
+import { checkPhoto, readPhoto, TOTAL } from "./identify.js";
+import { month, roomFor } from "./usage.js";
 import { checkSection } from "./sections.js";
 
 /* De kast indelen met foto's: één van de hele kast voor de vorm, en daarna één per vak voor de platen. */
 export const SHELF_PER_MONTH = 40; // eigen tegoed, los van zoeken met een foto
+const MAX_TOKENS = 4000; // ruim genoeg voor 100 platen in één vak; bepaalt wat één foto hoogstens kost
+const USUAL = 600; // een foto van een vol vak kost naar schatting zo'n 6 dollarcent, zie usage.js
 const DAY = 24 * 60;
 const keyOf = (user) => `shelf:${user.id}:${month()}`;
 
 export async function shelfPhotosLeft(env, user) {
   const row = await env.DB.prepare("SELECT count FROM attempts WHERE key = ?").bind(keyOf(user)).first();
-  return Math.max(0, SHELF_PER_MONTH - (row?.count ?? 0));
+  return Math.min(Math.max(0, SHELF_PER_MONTH - (row?.count ?? 0)), await roomFor(env, user, MAX_TOKENS, USUAL));
 }
 
 const shape = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
@@ -29,7 +32,8 @@ Staan er meer kasten tegen elkaar, tel ze dan als één geheel. Staat er geen ka
 const RECORDS = `Op deze foto staan platen uit één vak van een platenkast: de ruggen naast elkaar, of hoezen die naast elkaar liggen.
 Geef elke plaat die je kunt lezen of aan het ontwerp herkent, van links naar rechts. Tekst op ruggen staat meestal gedraaid. Geef elke plaat één keer.
 Schrijf artiest en titel zoals ze op Discogs staan. Laat een veld leeg als je het niet kunt lezen, en verzin niets.
-Zet "certain" op false als je een deel hebt moeten raden. Sla ruggen over waarop niets te lezen is.`;
+Schrijf elke plaat als één regel: artiest|titel|catalogusnummer. Vul het nummer alleen in als je het echt kunt lezen; de twee strepen blijven altijd staan.
+Zet een ? vooraan de regel als je een deel hebt moeten raden. Sla ruggen over waarop niets te lezen is.`;
 
 /** Telt één foto van het tegoed af en geeft die terug als het lezen mislukt. */
 async function counted(env, user, body, prompt, schema, options) {
@@ -38,7 +42,7 @@ async function counted(env, user, body, prompt, schema, options) {
   await limit(env, key, SHELF_PER_MONTH, 32 * DAY, `Je hebt je ${SHELF_PER_MONTH} foto's voor het indelen van deze maand gebruikt. Zelf platen in een vak zetten kan altijd.`);
   try {
     await limit(env, "photo:all", TOTAL, DAY, "Foto's lezen zit voor vandaag vol. Zelf platen in een vak zetten kan wel.");
-    return await readPhoto(env, image, prompt, schema, options);
+    return await readPhoto(env, user, image, prompt, schema, options);
   } catch (e) {
     await env.DB.prepare("UPDATE attempts SET count = count - 1 WHERE key = ?").bind(key).run();
     throw e;
@@ -54,13 +58,19 @@ export async function photoCabinet(env, user, body) {
   return json({ rows: clean, left: await shelfPhotosLeft(env, user) });
 }
 
+/** Eén regel per plaat in plaats van losse velden: dat halveert ongeveer het antwoord, en dus de kosten. */
+export function parseRecord(line) {
+  const [artist = "", title = "", ...catno] = line.trim().replace(/^\?\s*/, "").split("|").map((s) => s.trim());
+  return { artist, title, catno: catno.join(" ").trim(), certain: !/^\s*\?/.test(line) };
+}
+
 /** Zoekt de platen van een foto op in de eigen collectie. Plaatst nog niets. */
 export async function photoSection(env, user, id, body) {
   await checkSection(env, user, id);
-  const { records } = await counted(env, user, body, RECORDS, format({ records: list(shape({ artist: text, title: text, catno: text, certain: { type: "boolean" } })) }), { max_tokens: 12_000, timeout: 50_000, maxRetries: 0 });
+  const { records } = await counted(env, user, body, RECORDS, format({ records: list(text) }), { max_tokens: MAX_TOKENS, timeout: 50_000 });
   const mine = (await listItems(env, user)).filter((i) => i.list === "collection");
   await log(env, user.id, "shelf");
-  return json({ ...matchRecords(records.slice(0, 150), mine, id), left: await shelfPhotosLeft(env, user) });
+  return json({ ...matchRecords(records.slice(0, 150).map(parseRecord), mine, id), left: await shelfPhotosLeft(env, user) });
 }
 
 const normal = (s) =>

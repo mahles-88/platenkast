@@ -43,7 +43,7 @@ De vaste controles staan in `qa/QA.md` (functies) en `qa/SAFETY.md` (veiligheid 
 - `public/previews.js`: zoekt fragmenten bij Apple, vanuit de browser van de bezoeker
 - `public/shelf.js`: het 3D-schap, met CSS-transforms op gewoon horizontaal scrollen
 - `public/drag.js`: hoezen oppakken en neerleggen met vinger of muis
-- `public/cabinet.js` en `src/recognize.js`: de eigen kast in 3D, en het lezen en vergelijken van foto's daarvoor (40 per gebruiker per maand)
+- `public/cabinet.js` en `src/recognize.js`: de eigen kast in 3D, en het lezen en vergelijken van foto's daarvoor (samen met zoeken op foto hoogstens $ 0,90 per gebruiker per maand, zie `src/usage.js`)
 - `public/sections.js` en `src/sections.js`: de vakken van de kast. Een plek hoort bij één exemplaar en blijft bewaard als dat bij een synchronisatie verdwijnt en later terugkomt
 - `public/scanner.js`: leest barcodes; waar de browser dat niet zelf kan, zoals op de iPhone, laadt hij bij het scannen ZXing uit `public/vendor/` (ongewijzigd uit npm, licentie erbij)
 - `public/match.js`: vergelijkt zoekresultaten met je kast, op het master-nummer van Discogs of anders op artiest en titel

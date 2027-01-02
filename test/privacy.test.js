@@ -37,6 +37,7 @@ test("tellers met IP- en e-mailadres verdwijnen", async () => {
     await call("POST", "login", { email: "a@b.nl", password: "fout wachtwoord" });
     await call("POST", "login", { email: "aa@b.nl", password: "fout wachtwoord" });
     await put(`photo:${id}:2027-01`, later);
+    await put(`claude:${id}:2027-01`, later);
     await put(`admin:${id}`, later);
     await put("photo:ander:2027-01", later);
     assert.equal((await call("DELETE", "account", {}, { Cookie })).status, 200);

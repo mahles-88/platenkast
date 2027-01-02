@@ -4,18 +4,19 @@ import { log } from "./admin.js";
 import { limit } from "./auth.js";
 import { client } from "./discogs.js";
 import { toResult } from "./library.js";
-import { countClaude } from "./usage.js";
+import { countClaude, MODEL, month, reserve, roomFor } from "./usage.js";
 
 export const PER_MONTH = 10; // foto's per gebruiker per kalendermaand
 export const TOTAL = 400; // per dag voor alle accounts samen, als rem op de kosten
 const DAY = 24 * 60;
 
-export const month = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" }).slice(0, 7);
+const MAX_TOKENS = 2000; // langste antwoord; bepaalt wat één foto hoogstens kost
+const USUAL = 200; // een foto kost meestal zo'n 2 dollarcent, zie usage.js
 const keyOf = (user) => `photo:${user.id}:${month()}`;
 
 export async function photosLeft(env, user) {
   const row = await env.DB.prepare("SELECT count FROM attempts WHERE key = ?").bind(keyOf(user)).first();
-  return Math.max(0, PER_MONTH - (row?.count ?? 0));
+  return Math.min(Math.max(0, PER_MONTH - (row?.count ?? 0)), await roomFor(env, user, MAX_TOKENS, USUAL));
 }
 
 const text = { type: "string" };
@@ -40,25 +41,30 @@ Geef maximaal drie mogelijkheden, de waarschijnlijkste eerst. Geef er één als 
 Schrijf artiest en titel zoals ze op Discogs staan. Vul catalogusnummer en barcode alleen in als je ze op de foto kunt lezen; laat ze anders leeg.
 Staat er geen muziekuitgave op de foto, of is er niets te herkennen, geef dan een lege lijst.`;
 
-/** Laat Claude een foto lezen en geeft het antwoord in de vorm van `format`. */
-export async function readPhoto(env, image, prompt, format, { max_tokens = 4000, timeout = 25_000, maxRetries = 1 } = {}) {
-  const claude = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL || undefined, timeout, maxRetries });
+/**
+ * Laat Claude een foto lezen en geeft het antwoord in de vorm van `format`. Eén poging, zonder herhaling of
+ * reservemodel: elke extra poging kan ook geld kosten en zou buiten het budget van de gebruiker vallen.
+ */
+export async function readPhoto(env, user, image, prompt, format, { max_tokens = MAX_TOKENS, timeout = 25_000 } = {}) {
+  const claude = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL || undefined, timeout, maxRetries: 0 });
+  const settle = await reserve(env, user, max_tokens);
   let res;
   try {
-    res = await claude.beta.messages.create({
-      model: "claude-opus-5-6",
+    res = await claude.messages.create({
+      model: MODEL,
       max_tokens,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       output_config: { effort: "low", format },
       messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: image } }, { type: "text", text: prompt }] }],
     });
   } catch (e) {
     console.error("identify", e.status, e.type ?? e.name);
+    // Een foutmelding van Claude kost niets. Kwam er geen antwoord, dan kan het wel geld kosten en blijft het bedrag staan.
+    if (e.status) await settle();
     if (e instanceof Anthropic.BadRequestError) throw new HttpError(400, "photo", "Deze foto kan niet worden gelezen. Maak een nieuwe.");
     if (e instanceof Anthropic.RateLimitError) throw new HttpError(503, "busy", "De herkenning is druk. Probeer het over een minuut opnieuw.");
     throw new HttpError(502, "identify_down", "De herkenning werkt nu niet. Zoek op artiest of titel.");
   }
+  await settle(res.usage);
   await countClaude(env, res); // ook een mislukte herkenning kost geld
   if (res.stop_reason !== "end_turn") {
     console.error("identify", res.stop_reason);
@@ -74,8 +80,8 @@ export function checkPhoto(env, body) {
   return image;
 }
 
-async function look(env, image) {
-  const { guesses } = await readPhoto(env, image, PROMPT, FORMAT);
+async function look(env, user, image) {
+  const { guesses } = await readPhoto(env, user, image, PROMPT, FORMAT);
   return guesses.slice(0, 3).map((g) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v.trim().slice(0, 150)])));
 }
 
@@ -87,7 +93,7 @@ export async function identify(env, user, body) {
   let guesses;
   try {
     await limit(env, "photo:all", TOTAL, DAY, "Zoeken met een foto zit voor vandaag vol. Zoek op artiest of titel.");
-    guesses = await look(env, image);
+    guesses = await look(env, user, image);
   } catch (e) {
     // Een storing kost de gebruiker geen foto.
     await env.DB.prepare("UPDATE attempts SET count = count - 1 WHERE key = ?").bind(key).run();
