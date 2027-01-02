@@ -151,6 +151,28 @@ test("pogingen zijn begrensd per adres en in totaal, maar een bekend toestel kom
   assert.equal((await browser().login()).status, 200);
 });
 
+test("beheer toont wanneer er is ingelogd, zonder IP-adres en hooguit 90 dagen", async () => {
+  await clearAttempts();
+  await env.DB.prepare("DELETE FROM admin_logins").run();
+  await env.DB.prepare("INSERT INTO admin_logins (created_at) VALUES (?)").bind(Date.now() - 91 * 864e5).run();
+  const b = browser();
+  assert.equal((await b.go("GET", "admin/logins")).status, 401);
+  await b.login("fout");
+  const start = Date.now();
+  await b.login();
+  await b.go("POST", "admin/logout");
+  await b.login();
+  const { logins } = await b.go("GET", "admin/logins");
+  assert.equal(logins.length, 2); // mislukte en te oude logins staan er niet bij
+  assert.ok(logins[0] >= logins[1] && logins[1] >= start);
+  const { results } = await env.DB.prepare("SELECT * FROM admin_logins").all();
+  assert.deepEqual(results.map((r) => Object.keys(r)), [["id", "created_at"], ["id", "created_at"]]);
+
+  await b.go("POST", "admin/logout");
+  await b.go("POST", "signup", { email: "l@m.nl", password: PASSWORD, name: "L" });
+  assert.equal((await b.go("GET", "admin/logins")).status, 404);
+});
+
 test("de hash uit de browser past bij de controle op de server", async () => {
   const password = inventPassword();
   assert.match(password, /^([0-9a-z]{5}-){4}[0-9a-z]{5}$/);

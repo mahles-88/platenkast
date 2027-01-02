@@ -55,6 +55,7 @@ Een nieuwe functie is pas klaar als hij hier een regel heeft en, waar dat kan, e
 | B4 | Beheer opent met het beheerwachtwoord, zonder account en zonder platenkast; een fout wachtwoord geeft een melding | Auto |
 | B5 | In- en uitloggen bij beheer en bij de platenkast staan los van elkaar | Auto |
 | B6 | De pagina voor een nieuw beheerwachtwoord maakt een goede waarde voor Vercel en verstuurt niets | Auto |
+| B7 | Beheer toont wanneer er eerder met het beheerwachtwoord is ingelogd | Auto |
 | E1 | In de kast naar een vak springen | Auto |
 | E2 | Zoeken beweegt de kast naar de plaat en noemt het vak | Auto |
 | E3 | Hoes met een vinger naar een vak slepen; zijwaarts vegen bladert alleen; ongedaan maken | Auto |
